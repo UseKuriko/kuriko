@@ -13,7 +13,7 @@
   "devDependencies": {
     "@kuriko/access": "*",
     "esbuild": "0.28.2",
-    "yaml": "2.8.3"
+    "yaml": "2.9.1"
   },
   "description": "Kuriko's admin CLI: install, upgrade and destroy Kuriko in your own cloud."
 }
