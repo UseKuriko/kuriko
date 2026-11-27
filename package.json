@@ -32,7 +32,7 @@
     "@kuriko/db": "*",
     "@kuriko/gateway": "*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@types/node": "^22",
+    "@types/node": "^26",
     "fast-check": "4.11.0",
     "typescript": "^5.9"
   }
