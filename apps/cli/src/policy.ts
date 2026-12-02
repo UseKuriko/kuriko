@@ -4,13 +4,13 @@
 // admin's machine needs no database access. Secrets stay in Secret Manager; the file only names them.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readIfExists, writeNew } from "./files.ts";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parse, YAMLParseError } from "yaml";
 import {
   DEFAULT_CLIENTS, KNOWN_CLIENTS, PolicyFileError, clientLabel, knownClient, connectorChanges, describeChange, normalize, parsePolicy, secretLabel,
   type PolicyChange, type PolicyState,
 } from "@kuriko/access";
-import { isKurikoRun, urls, type Answers } from "./config.ts";
+import { DEFAULT_REGION, isKurikoRun, isProjectId, isRegion, urls, type Answers } from "./config.ts";
 import { remotePolicy, remoteTask } from "./kuriko-run.ts";
 import * as gcp from "./gcp.ts";
 import { offerCommit, ensureUpToDate } from "./gitops.ts";
@@ -22,6 +22,9 @@ import { renderWarehouse, renderWarehouseGrant } from "./warehouse.ts";
 import { bold, confirm, dim, done, green, red, say, spinning, step, warn, yellow } from "./ui.ts";
 
 export const POLICY_FILE = "policy.yaml";
+
+/** All the policy commands need of an install to act on it: where it is. */
+type Where = Pick<Answers, "project" | "region">;
 const RESULT_PREFIX = "KURIKO_RESULT ";
 
 /**
@@ -194,7 +197,7 @@ function show(changes: PolicyChange[]) {
 }
 
 /** Runs an admin task in the migrate job and reads back its result line. */
-export async function task<T>(a: Answers, what: string, args: string[], tooOld = "policy files"): Promise<T> {
+export async function task<T>(a: Where, what: string, args: string[], tooOld = "policy files"): Promise<T> {
   const r = await spinning(what, () => gcp.runJob(a.project, a.region, "kuriko-migrate", ["scripts/admin.ts", ...args]));
   const line = r.logs.find((l) => l.startsWith(RESULT_PREFIX));
   if (r.code === 0 && line) return JSON.parse(line.slice(RESULT_PREFIX.length)) as T;
@@ -230,21 +233,47 @@ export async function pullPolicy(opts: { dir?: string; yes?: boolean }) {
   await offerCommit([file], `Policy for ${a.project}, as applied`);
 }
 
-export async function policy(mode: "plan" | "apply", opts: { dir?: string; yes?: boolean }) {
-  step("Checking this machine");
-  await ensureUpToDate(requireInstallsRoot(process.cwd(), opts.dir));
-  const dir = await chooseInstall(opts.dir, `Which install's policy?`, ["installed"], { partial: "finish it with kuriko install" });
-  const a = loadAnswers(dir);
-  const remote = isKurikoRun(a) ? a : null;
-  await gcp.requireSignIn(remote ? { gcloudOnly: true } : {});
-  if (!remote && !(await inState(dir, "module.kuriko.google_cloud_run_v2_job.migrate"))) throw new Error(`${a.project} isn't fully installed yet. Finish it with kuriko install`);
-  done(`Install ${bold(a.project)} ${dim(`(${shortPath(dir)}${remote ? ", run by Kuriko" : ""})`)}`);
+/** `project`: act on an install by its project, with no install folder (a team that applies the Terraform module itself). */
+export interface PolicyOptions {
+  dir?: string;
+  yes?: boolean;
+  project?: string;
+  region?: string;
+  file?: string;
+}
 
-  const file = join(dir, POLICY_FILE);
+/** The install's folder in the installs repo, kept up to date with the team's git. */
+async function chooseOwnInstall(dir?: string) {
+  await ensureUpToDate(requireInstallsRoot(process.cwd(), dir));
+  return chooseInstall(dir, `Which install's policy?`, ["installed"], { partial: "finish it with kuriko install" });
+}
+
+export async function policy(mode: "plan" | "apply", opts: PolicyOptions) {
+  const byProject = opts.project !== undefined;
+  if (byProject && opts.dir) throw new Error("Say which install by --project or by --dir, not both.");
+  if (!byProject && (opts.region || opts.file)) throw new Error("--region and --file go with --project: kuriko policy plan --project <project-id> --file policy.yaml");
+  if (byProject && !isProjectId(opts.project!)) throw new Error("Say which Google Cloud project: kuriko policy " + mode + " --project <project-id>");
+  if (byProject && opts.region && !isRegion(opts.region)) throw new Error(`${opts.region} isn't a region (like europe-west2).`);
+  if (byProject && !existsSync(resolve(opts.file ?? POLICY_FILE))) throw new Error(`There's no policy file at ${shortPath(resolve(opts.file ?? POLICY_FILE))}. Say where it is: --file <path>`);
+
+  step("Checking this machine");
+  // The install's folder and answers, or just where it is. With a folder Kuriko can also be the one running it.
+  const dir = byProject ? null : await chooseOwnInstall(opts.dir);
+  const full = dir ? loadAnswers(dir) : null;
+  const a: Where = full ?? { project: opts.project!, region: opts.region ?? DEFAULT_REGION };
+  const remote = full && isKurikoRun(full) ? full : null;
+  await gcp.requireSignIn(remote || byProject ? { gcloudOnly: true } : {});
+  if (byProject) {
+    if (!(await gcp.jobExists(a.project, a.region, "kuriko-migrate"))) throw new Error(`${a.project} has no kuriko-migrate job in ${a.region}. Is Kuriko applied there yet, and is --region the module's region?`);
+  } else if (!remote && !(await inState(dir!, "module.kuriko.google_cloud_run_v2_job.migrate"))) throw new Error(`${a.project} isn't fully installed yet. Finish it with kuriko install`);
+  const file = byProject ? resolve(opts.file ?? POLICY_FILE) : join(dir!, POLICY_FILE);
+  done(`Install ${bold(a.project)} ${dim(byProject ? `(no install folder; ${shortPath(file)})` : `(${shortPath(dir!)}${remote ? ", run by Kuriko" : ""})`)}`);
+
   let text = readIfExists(file);
   if (text === null) {
-    if (remote) throw new Error(`There's no ${POLICY_FILE} in ${shortPath(dir)}. Get the one ${a.project} has applied first: kuriko policy pull --dir ${a.project}`);
-    if (writeNew(file, renderPolicyFile(a)))
+    if (byProject) throw new Error(`There's no policy file at ${shortPath(file)}. Say where it is: --file <path>`);
+    if (remote) throw new Error(`There's no ${POLICY_FILE} in ${shortPath(dir!)}. Get the one ${a.project} has applied first: kuriko policy pull --dir ${a.project}`);
+    if (writeNew(file, renderPolicyFile(full!)))
       throw new Error(
         `${a.project} had no ${POLICY_FILE}, so one was started at ${shortPath(file)} with just the two roles.\n` +
           "  Add any data sources and access this install already has (the plan would remove them otherwise), then run this again.",
@@ -261,9 +290,13 @@ export async function policy(mode: "plan" | "apply", opts: { dir?: string; yes?:
 
   step("What changes");
   // Inside the install: in your cloud, as you; for one Kuriko runs, at Kuriko, once it's checked you're an admin there.
-  const { plan, access, missing } = remote
+  const planned = remote
     ? await remoteTask<CloudPlan>(remote, "policy-plan", { file: text }, "Comparing with the install")
     : await planInCloud(a, want);
+  const { plan, missing } = planned;
+  // With no install folder, the team's Terraform grants secret access (the module's data_source_secrets), so
+  // here it's only checked: nothing to give or take away, and what's missing is shown instead.
+  const access: SourceAccess = byProject ? { allow: [], disallow: [] } : planned.access;
   if (missing.length) {
     const names = missing.map((s) => secretLabel(s, a.project)).join(", ");
     if (remote) throw new Error(`${a.project} has no secret ${names} yet. Store ${missing.length > 1 ? "each one" : "it"} first (it goes straight to your install's Secret Manager):\n${missing.map((s) => `  kuriko secret set ${s.split("/").pop()} --dir ${a.project}`).join("\n")}`);
@@ -280,6 +313,7 @@ export async function policy(mode: "plan" | "apply", opts: { dir?: string; yes?:
   const datasets = await spinning("Checking which BigQuery datasets the gateway can read", () => datasetAccess(a, have, want));
   if (plan.lastApply) say(dim(`  Last applied ${new Date(plan.lastApply.at).toLocaleString()} by ${plan.lastApply.appliedBy}`));
   else say(dim("  This would be the first apply. After it, access changes only go through this file."));
+  if (byProject) showSecretAccess(a, secrets, planned.access.allow, planned.access.disallow);
   const nothing = !plan.changes.length && !access.allow.length && !access.disallow.length;
   if (nothing) {
     done(`${a.project} already matches ${POLICY_FILE}.`);
@@ -311,7 +345,8 @@ export async function policy(mode: "plan" | "apply", opts: { dir?: string; yes?:
   if (access.disallow.length) warn(`Kuriko gives up ${access.disallow.length === 1 ? "a secret" : "secrets"} the file no longer names. Nobody loses access; the secret${access.disallow.length === 1 ? " itself is" : "s themselves are"} kept.`);
   showDatasetAccess(a, datasets);
   if (mode === "plan") {
-    say(`\n${dim(`Plan only: nothing was changed. Apply with: kuriko policy apply`)}`);
+    const again = byProject ? ` --project ${a.project}${opts.region ? ` --region ${a.region}` : ""} --file ${shortPath(file)}` : "";
+    say(`\n${dim(`Plan only: nothing was changed. Apply with: kuriko policy apply${again}`)}`);
     return;
   }
   if (!opts.yes && !(await confirm(`\nApply ${nothing ? `${POLICY_FILE} (no changes; records it as the source of truth)` : "these changes"}?`, !removals))) {
@@ -326,7 +361,7 @@ export async function policy(mode: "plan" | "apply", opts: { dir?: string; yes?:
   const total = result.changes.length + access.allow.length + access.disallow.length;
   done(`${a.project} matches ${POLICY_FILE} (${total} change${total === 1 ? "" : "s"}, recorded in the audit log as ${by})`);
   if (access.allow.length) say(dim("  New secret access can take a minute or two to reach Google's servers."));
-  await offerCommit([file], `Policy for ${a.project}: ${result.changes.length ? result.changes.map(describeChange).slice(0, 3).join("; ") + (result.changes.length > 3 ? "; …" : "") : "first apply"}`);
+  if (!byProject) await offerCommit([file], `Policy for ${a.project}: ${result.changes.length ? result.changes.map(describeChange).slice(0, 3).join("; ") + (result.changes.length > 3 ? "; …" : "") : "first apply"}`);
 }
 
 interface Plan {
@@ -349,7 +384,7 @@ export interface CloudPlan {
  * own comparison (policy-plan), and which secrets the gateway must be let read or stop reading. Runs
  * as whoever can act in the install's project: an admin in their own cloud, or Kuriko's provisioner.
  */
-export async function planInCloud(a: Answers, want: PolicyState): Promise<CloudPlan> {
+export async function planInCloud(a: Where, want: PolicyState): Promise<CloudPlan> {
   const missing: string[] = [];
   await spinning("Checking the secrets it names exist", async () => {
     for (const s of secretsOf(want)) if (!(await gcp.secretExists(s))) missing.push(s);
@@ -380,7 +415,7 @@ export async function planInCloud(a: Answers, want: PolicyState): Promise<CloudP
  * refuses if anything changed since the plan with `hash`), then old access taken away. Without
  * `access` (Kuriko's provisioner, which never takes a plan's word for it) it plans again first.
  */
-export async function applyInCloud(a: Answers, want: PolicyState, hash: string, by: string, access?: SourceAccess): Promise<{ changes: PolicyChange[]; by: string }> {
+export async function applyInCloud(a: Where, want: PolicyState, hash: string, by: string, access?: SourceAccess): Promise<{ changes: PolicyChange[]; by: string }> {
   if (!access) {
     const fresh = await planInCloud(a, want);
     if (fresh.missing.length) throw new Error(`Secret Manager has no ${fresh.missing.map((s) => secretLabel(s, a.project)).join(", ")} any more.`);
@@ -409,7 +444,7 @@ type SourceAccess = { allow: string[]; disallow: string[] };
  * Which secrets the gateway must be let read, and which it should no longer read because the file
  * stopped naming them. Only ever about the gateway's own identity.
  */
-async function sourceAccess(a: Answers, have: PolicyState, want: PolicyState): Promise<SourceAccess> {
+async function sourceAccess(a: Where, have: PolicyState, want: PolicyState): Promise<SourceAccess> {
   const wantSecrets = secretsOf(want);
   const allow: string[] = [];
   for (const s of wantSecrets) if (!(await gcp.canReadSecret(s, gatewayMember(a)))) allow.push(s);
@@ -425,7 +460,7 @@ type DatasetAccess = { waiting: string[]; unknown: string[]; unused: string[] };
  * BigQuery datasets the file names that the gateway can't read yet (or that the admin can't see
  * enough to tell), and ones it no longer names. Changes nothing: whoever manages the data grants it.
  */
-async function datasetAccess(a: Answers, have: PolicyState, want: PolicyState): Promise<DatasetAccess> {
+async function datasetAccess(a: Where, have: PolicyState, want: PolicyState): Promise<DatasetAccess> {
   const wanted = datasetsOf(want, a.project);
   const out: DatasetAccess = { waiting: [], unknown: [], unused: datasetsOf(have, a.project).filter((d) => !wanted.includes(d)) };
   for (const d of wanted) {
@@ -438,7 +473,7 @@ async function datasetAccess(a: Answers, have: PolicyState, want: PolicyState): 
 }
 
 /** What the data's owners need to add, as Terraform for their own config. */
-function showDatasetAccess(a: Answers, d: DatasetAccess) {
+function showDatasetAccess(a: Where, d: DatasetAccess) {
   const need = [...d.waiting, ...d.unknown];
   if (d.waiting.length) warn(`Kuriko can't read ${d.waiting.join(", ")} yet. Tools get "no access yet" from ${d.waiting.length === 1 ? "it" : "them"} until it's granted.`);
   if (d.unknown.length) warn(`Couldn't check who can read ${d.unknown.join(", ")} (your account can't see ${d.unknown.length === 1 ? "its" : "their"} access). If reads fail, it needs this grant.`);
@@ -450,15 +485,40 @@ function showDatasetAccess(a: Answers, d: DatasetAccess) {
   if (d.unused.length) say(dim(`  No longer named here, so their grant to Kuriko can be removed: ${d.unused.join(", ")}`));
 }
 
+/**
+ * The module setting that lets the gateway read these secrets: a secret in the install's project by its name,
+ * one in another project by its full reference.
+ */
+export function secretsSetting(refs: readonly string[], project: string): string {
+  const own = `projects/${project}/secrets/`;
+  const items = [...new Set(refs)].sort().map((r) => `"${r.startsWith(own) ? r.slice(own.length) : r}"`);
+  return `data_source_secrets = [${items.join(", ")}]`;
+}
+
+/**
+ * For an install whose secret access is in the team's own Terraform: secrets the file names that the gateway
+ * can't read yet, and ones it no longer names. Changes nothing, like datasets: the module's list is what grants.
+ */
+function showSecretAccess(a: Where, wanted: readonly string[], waiting: readonly string[], unused: readonly string[]) {
+  if (waiting.length) {
+    const names = waiting.map((s) => secretLabel(s, a.project)).join(", ");
+    warn(`Kuriko can't read ${names} yet. Data sources using ${waiting.length === 1 ? "it" : "them"} get "no access yet" until it's granted.`);
+    say(dim("  Add this to the Kuriko module in your Terraform (it lets the gateway read exactly the secrets the file names):\n"));
+    say(`    ${secretsSetting(wanted, a.project)}`);
+    say("");
+  }
+  if (unused.length) say(dim(`  No longer named here, so the module's data_source_secrets can drop: ${unused.map((s) => secretLabel(s, a.project)).join(", ")}`));
+}
+
 /** New secret access first, so nothing is briefly unreadable... */
-async function giveAccess(a: Answers, access: SourceAccess) {
+async function giveAccess(a: Where, access: SourceAccess) {
   if (access.allow.length)
     await spinning("Letting the gateway read the new secrets", async () => {
       for (const s of access.allow) await gcp.allowSecret(s, gatewayMember(a));
     });
 }
 /** ...and old access taken away only once nothing uses it. */
-async function takeAccess(a: Answers, access: SourceAccess) {
+async function takeAccess(a: Where, access: SourceAccess) {
   if (access.disallow.length)
     await spinning("Taking away the gateway's access to secrets no longer used", async () => {
       for (const s of access.disallow) await gcp.disallowSecret(s, gatewayMember(a));

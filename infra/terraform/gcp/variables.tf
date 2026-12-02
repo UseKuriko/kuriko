@@ -79,6 +79,30 @@ variable "tool_address_tags" {
   }
 }
 
+variable "data_source_secrets" {
+  description = "The secrets policy.yaml names for data sources (a Snowflake key, an API token), in Secret Manager. The module lets the gateway read each one, and nothing else, so the grant is part of your Terraform and a later apply can't undo it. A secret in this project is its name (hubspot-token); one in another project is projects/<project>/secrets/<name>, and the identity that applies this needs to be able to change that secret's access. Leave it empty to have kuriko policy apply grant access with gcloud instead (what kuriko install does); use one way or the other, not both, or apply will take away what Terraform added. BigQuery datasets aren't listed here: whoever manages a dataset grants the gateway read access (output gateway_member)."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for s in var.data_source_secrets : can(regex("^([A-Za-z0-9_-]{1,255}|projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/secrets/[A-Za-z0-9_-]{1,255})$", s))])
+    error_message = "Each is a secret's name (letters, digits, - and _), or projects/<project>/secrets/<name> for one in another project."
+  }
+  validation {
+    condition     = alltrue([for s in var.data_source_secrets : !can(regex("(?i)^(projects/[^/]+/secrets/)?kuriko-", s))])
+    error_message = "Names starting kuriko- are Kuriko's own secrets, which the module reads by name already. Data sources use their own."
+  }
+}
+
+variable "tool_address_count" {
+  description = "How many tool addresses this module makes for you, on top of tool_address_tags. Each tool gets one of its own, so this is how many tools the install can hold at once; a removed tool's address is free again after a waiting period. Raise it, never lower it: the extra addresses stay the same from one apply to the next, but lowering the count drops the last ones, and Terraform can't see whether a tool is using them. Raising it again makes new addresses, not those back; if it was lowered by mistake, kuriko addresses lists the lost ones to put in tool_address_tags. kuriko install keeps its own list in tool_address_tags and leaves this at 0; installing with Terraform only, 200 is the number the installer starts with. Cloud Run allows 2,000 tags per project and region, shared with each tool's previews."
+  type        = number
+  default     = 0
+  validation {
+    condition     = var.tool_address_count == floor(var.tool_address_count) && var.tool_address_count >= 0 && var.tool_address_count <= 1000
+    error_message = "tool_address_count is a whole number from 0 to 1000."
+  }
+}
+
 variable "db_password" {
   description = "The owner database user's password, from kuriko-database-url (kuriko install and upgrade pass it in). Write-only: never stored in state, and only sent when db_password_version changes."
   type        = string

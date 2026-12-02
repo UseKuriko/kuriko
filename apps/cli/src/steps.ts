@@ -313,7 +313,7 @@ export async function applySettled(dir: string, name: string, targets: string[] 
 }
 
 /** Runs the migrate job (optionally with other arguments) in the cloud, as kuriko-migrate. */
-export async function job(a: Answers, name: string, args: string[] | undefined, what: string) {
+export async function job(a: Pick<Answers, "project" | "region">, name: string, args: string[] | undefined, what: string) {
   let r = await spinning(`${what}, in the cloud`, () => gcp.runJob(a.project, a.region, name, args));
   // A job that never started ran nothing, so trying again is safe. The usual reason is a grant made
   // moments before (a new service account's secret or Cloud SQL access) that hasn't reached Cloud Run yet.

@@ -10,7 +10,7 @@ import { claimOriginTag, retiredOriginTags, setToolOrigin, takenOriginTags, type
 export class NoAddressLeft extends Error {
   override name = "NoAddressLeft";
   constructor() {
-    super("This install has no tool addresses left. Someone who runs Kuriko adds more with kuriko upgrade.");
+    super("This install has no tool addresses left. Someone who runs Kuriko adds more: kuriko upgrade does it, or raise tool_address_count if the Terraform module is applied by hand.");
   }
 }
 

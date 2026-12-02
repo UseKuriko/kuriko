@@ -265,6 +265,26 @@ resource "google_secret_manager_secret_iam_member" "web_database_url" {
   member    = each.value
 }
 
+# The secrets policy.yaml names for data sources: the gateway reads each, and no others (it's the only
+# identity that reads company data). Added one by one, never as the secret's whole policy, so a secret's
+# other readers are left as they are. Without this list, kuriko policy apply grants them with gcloud.
+locals {
+  data_source_secrets = {
+    for s in toset(var.data_source_secrets) : s => {
+      project   = startswith(s, "projects/") ? split("/", s)[1] : var.project_id
+      secret_id = startswith(s, "projects/") ? split("/", s)[3] : s
+    }
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "data_sources" {
+  for_each  = local.data_source_secrets
+  project   = each.value.project
+  secret_id = each.value.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = google_service_account.gateway.member
+}
+
 # The migrate job runs Better Auth's migrations, so it reads kuriko-web's settings too.
 resource "google_secret_manager_secret_iam_member" "migrate_auth_secret" {
   secret_id = data.google_secret_manager_secret.auth_secret.id
@@ -797,6 +817,27 @@ resource "google_cloud_run_v2_job" "migrate" {
   ]
 }
 
+# ---------------------------------------------------------------- tool addresses
+
+# The tags the gateway answers at, one per tool: the ones kuriko install keeps (tool_address_tags) and
+# any this module makes (tool_address_count). A made one is a random id kept in state, so it's the same
+# on every apply and only lowering the count drops it. Same shape either way: t- and 8 hex digits.
+resource "random_id" "tool_address" {
+  count       = var.tool_address_count
+  byte_length = 4
+}
+
+locals {
+  tool_address_tags = distinct(concat(var.tool_address_tags, [for r in random_id.tool_address : "t-${r.hex}"]))
+}
+
+check "tool_addresses" {
+  assert {
+    condition     = length(local.tool_address_tags) > 0
+    error_message = "No tool addresses: set tool_address_count (200 is a good start). Without one, a tool can't be given an address and fails to open."
+  }
+}
+
 resource "google_cloud_run_v2_service" "gateway" {
   name     = "kuriko-gateway"
   location = var.region
@@ -840,7 +881,7 @@ resource "google_cloud_run_v2_service" "gateway" {
           KURIKO_GCP_BUILD_LOGS_BUCKET       = google_storage_bucket.build_logs.name
           KURIKO_GCP_TOOLS_REPOSITORY        = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.tools.repository_id}"
           KURIKO_GCP_TOOLS_SUBNETWORK        = google_compute_subnetwork.tools.id # tools' only way out, which leads nowhere
-          KURIKO_TOOL_ADDRESS_TAGS           = join(",", var.tool_address_tags)   # the tags below, for the gateway to hand out
+          KURIKO_TOOL_ADDRESS_TAGS           = join(",", local.tool_address_tags) # the tags below, for the gateway to hand out
           KURIKO_WEB_URL                     = local.web_url
           KURIKO_EVENTS_SERVICE_ACCOUNT      = google_service_account.events.email
         }
@@ -875,7 +916,7 @@ resource "google_cloud_run_v2_service" "gateway" {
   # gateway hands them out from KURIKO_TOOL_ADDRESS_TAGS. Tags only ever get added: removing one would
   # take a tool's address away.
   dynamic "traffic" {
-    for_each = var.tool_address_tags
+    for_each = local.tool_address_tags
     content {
       type = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
       tag  = traffic.value

@@ -11,12 +11,15 @@ import { groups } from "./groups.ts";
 import { person } from "./person.ts";
 import { tools } from "./tools.ts";
 import { secret } from "./secret.ts";
+import { addresses } from "./addresses.ts";
+import { migrate } from "./migrate.ts";
+import { secrets } from "./secrets.ts";
 import { keys } from "./keys.ts";
 import { RELEASE } from "./release.ts";
 import { installsRoot, shortPath } from "./installs.ts";
 import { bold, dim, red } from "./ui.ts";
 
-type Values = { dir?: string; "allow-dirty"?: boolean; confirm?: string; "dry-run"?: boolean; yes?: boolean; to?: string };
+type Values = { dir?: string; file?: string; project?: string; region?: string; "db-instance"?: string; "allow-dirty"?: boolean; confirm?: string; "dry-run"?: boolean; yes?: boolean; to?: string };
 
 interface Command {
   usage: string;
@@ -54,6 +57,54 @@ const COMMANDS: Record<string, Command> = {
     ],
     run: (v) => managed({ dir: v.dir, allowDirty: v["allow-dirty"] }),
   },
+  secrets: {
+    usage: "secrets --project <project-id> [--region <region>] [--db-instance <name>]",
+    summary: "Make Kuriko's own secrets in a project's Secret Manager, for installing with Terraform only",
+    details: [
+      "For a team that applies Kuriko's Terraform module from its own pipeline instead of running kuriko install.",
+      "The module reads four secrets by name before it can apply: the database owner's sign-in, kuriko-web's",
+      "auth secret, and the gateway's and kuriko-web's own database sign-ins. Their values never pass through",
+      "Terraform, so they're made here, the way kuriko install makes them. Safe to run again: a secret that's",
+      "there is left as it is. It needs gcloud signed in with access to the project's Secret Manager.",
+      "",
+      "  --project <id>       The Google Cloud project that holds this install (one install per project)",
+      "  --region <region>    The module's region (default europe-west2); the secrets name it",
+      "  --db-instance <name> The module's db_instance_name (default kuriko); the secrets name it",
+    ],
+    run: (v) => secrets({ project: v.project, region: v.region, dbInstance: v["db-instance"] }),
+  },
+  migrate: {
+    usage: "migrate --project <project-id> [--region <region>]",
+    summary: "Run an install's database migration and wait for it, for a pipeline that applies the Terraform module itself",
+    details: [
+      "Kuriko itself can't change its database's structure, on purpose: only the migrate job can. kuriko install",
+      "and kuriko upgrade run it for you; with Terraform only, your pipeline runs this after each upgrade.",
+      "Safe to run again. Exits non-zero, with the job's last log lines, if the migration fails.",
+      "",
+      "Upgrade in this order, so the version still serving never meets a schema it can't use:",
+      "  1. apply with the new images.migrate (leave images.web and images.gateway on the old version)",
+      "  2. kuriko migrate --project <id>",
+      "  3. apply again with the new images.web and images.gateway",
+      "",
+      "  --project <id>     The Google Cloud project that holds this install",
+      "  --region <region>  The module's region (default europe-west2)",
+    ],
+    run: (v) => migrate({ project: v.project, region: v.region }),
+  },
+  addresses: {
+    usage: "addresses --project <project-id> [--region <region>]",
+    summary: "How many tool addresses an install has free, and how many tools hold one",
+    details: [
+      "Each tool gets an address of its own, and a new tool can't open once none is free. kuriko install and",
+      "kuriko upgrade keep a supply; with the Terraform module you raise tool_address_count, and this says when.",
+      "Also warns if an address in use isn't on the gateway any more, which happens if tool_address_count is lowered.",
+      "Needs to read the gateway's Cloud Run service and run the install's kuriko-migrate job.",
+      "",
+      "  --project <id>     The Google Cloud project that holds this install",
+      "  --region <region>  The module's region (default europe-west2)",
+    ],
+    run: (v) => addresses({ project: v.project, region: v.region }),
+  },
   list: {
     usage: "list",
     summary: "Show your installs, how far each got, and their URLs",
@@ -75,7 +126,7 @@ const COMMANDS: Record<string, Command> = {
     run: (v) => upgrade({ dir: v.dir, allowDirty: v["allow-dirty"], dryRun: v["dry-run"] }),
   },
   policy: {
-    usage: "policy plan|apply|pull [--dir <install>] [--yes]",
+    usage: "policy plan|apply|pull [--dir <install> | --project <id> [--region <region>] [--file <path>]] [--yes]",
     summary: "Change who can do what: roles, data sources and access, from the install's policy.yaml",
     details: [
       "Each install's access lives in policy.yaml next to its Terraform: which Google groups are admins and",
@@ -85,13 +136,24 @@ const COMMANDS: Record<string, Command> = {
       "For an install Kuriko runs, the same commands go through Kuriko, which checks you're one of its admins;",
       "pull gets the policy.yaml it has applied into its folder.",
       "",
-      "  --dir <install>   Which install, by project ID (default: asks, if there's more than one)",
-      "  --yes             Apply without asking (for CI)",
+      "Applying the Terraform module yourself, with no install folder: name the project and the file instead.",
+      "Then the module's data_source_secrets is what lets the gateway read each data source's secret, so",
+      "policy only checks that access and prints the line to add; it never grants or takes it away.",
+      "It needs to be able to run the install's kuriko-migrate job and read each named secret's access.",
+      "",
+      "  --dir <install>      Which install, by project ID (default: asks, if there's more than one)",
+      "  --project <id>       Act on an install by its project, with no install folder (plan and apply)",
+      "  --region <region>    With --project: the module's region (default europe-west2)",
+      "  --file <path>        With --project: the policy file (default ./policy.yaml)",
+      "  --yes                Apply without asking (for CI)",
     ],
     run: (v, args) => {
-      if (args[0] === "pull") return pullPolicy({ dir: v.dir, yes: v.yes });
+      if (args[0] === "pull") {
+        if (v.project || v.file || v.region) throw new UsageError("policy pull is for an install Kuriko runs, which has a folder: use --dir.");
+        return pullPolicy({ dir: v.dir, yes: v.yes });
+      }
       if (args[0] !== "plan" && args[0] !== "apply") throw new UsageError('Say "kuriko policy plan", "kuriko policy apply" or "kuriko policy pull".');
-      return policy(args[0], { dir: v.dir, yes: v.yes });
+      return policy(args[0], { dir: v.dir, yes: v.yes, project: v.project, region: v.region, file: v.file });
     },
   },
   groups: {
@@ -244,6 +306,10 @@ try {
     allowPositionals: true,
     options: {
       dir: { type: "string" },
+      file: { type: "string" },
+      project: { type: "string" },
+      region: { type: "string" },
+      "db-instance": { type: "string" },
       "allow-dirty": { type: "boolean" },
       confirm: { type: "string" },
       "dry-run": { type: "boolean" },

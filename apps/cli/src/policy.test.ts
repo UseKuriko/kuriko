@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { readPolicyFile, renderPolicyFile } from "./policy.ts";
+import { policy, readPolicyFile, renderPolicyFile, secretsSetting } from "./policy.ts";
 import { installsRoot, listInstallDirs } from "./installs.ts";
 
 test("a new install's policy file gives its two groups their roles, and nothing else", () => {
@@ -56,4 +56,22 @@ test("the installs repo's policy files are valid", { skip: !installs && "no inst
   const files = listInstallDirs(installs!, installs!).map((d) => join(d, "policy.yaml")).filter((f) => existsSync(f));
   assert.ok(files.length > 0, `no install in ${installs} has a policy.yaml`);
   for (const f of files) assert.doesNotThrow(() => readPolicyFile(readFileSync(f, "utf8"), basename(dirname(f))), f);
+});
+
+test("the module setting for secret access: own project by name, others in full, no repeats, in order", () => {
+  assert.equal(secretsSetting([], "acme-1"), "data_source_secrets = []");
+  assert.equal(
+    secretsSetting(["projects/data-prod/secrets/snowflake-key", "projects/acme-1/secrets/hubspot-token", "projects/acme-1/secrets/hubspot-token", "projects/acme-1/secrets/crm"], "acme-1"),
+    'data_source_secrets = ["crm", "hubspot-token", "projects/data-prod/secrets/snowflake-key"]',
+  );
+});
+
+test("policy with --project says what's wrong before touching the cloud", async () => {
+  const bad = (o: Parameters<typeof policy>[1], re: RegExp) => assert.rejects(() => policy("plan", o), re);
+  await bad({ project: "acme-1", dir: "acme-1" }, /--project or by --dir, not both/);
+  await bad({ region: "europe-west2" }, /--region and --file go with --project/);
+  await bad({ file: "policy.yaml" }, /--region and --file go with --project/);
+  await bad({ project: "Not A Project" }, /Say which Google Cloud project/);
+  await bad({ project: "acme-kuriko", region: "mars" }, /isn't a region/);
+  await bad({ project: "acme-kuriko", file: "/nonexistent/policy.yaml" }, /no policy file at/);
 });
