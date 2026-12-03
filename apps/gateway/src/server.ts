@@ -647,7 +647,8 @@ export function createServer(p: Principal, { sql, connectors, cloud, publicUrl, 
       {
         description:
           "Deploy a registered tool from its folder. Returns a shell command to run in the tool's folder: it packs the folder " +
-          "(leaving out node_modules, .git and .env files) and uploads it. The folder needs a Dockerfile, and the app must " +
+          "(leaving out node_modules, .git and .env files) and uploads it. Run `run` in bash or zsh (Git Bash on Windows too), or " +
+          "`runInPowerShell` in PowerShell. With no shell at all (Claude Desktop, claude.ai), use deploy_files instead: it needs no upload. The folder needs a Dockerfile, and the app must " +
           "listen on $PORT and serve its pages under the path in the X-Forwarded-Prefix header (/t/<id>/; relative links work). " +
           "Then call deploy_status until it's ready. A deploy is a preview: nobody else sees it until it's published. " +
           "A tool's pages get storage and identity with no setup or credentials: import { kuriko } from \"./_kuriko/sdk.js\" " +
@@ -676,6 +677,7 @@ export function createServer(p: Principal, { sql, connectors, cloud, publicUrl, 
         return text({
           deploy: d.id,
           run: d.command,
+          runInPowerShell: d.powershell,
           runIn: "the tool's folder",
           uploadExpires: d.expiresAt.toISOString(),
           next: `After the command succeeds, call deploy_status with id "${id}". The build also shows live at ${manageUrl(id)}.`,

@@ -339,6 +339,7 @@ describe("gateway", () => {
     const started = await dan.call("deploy_tool", { id: "hello" });
     assert.equal(started.error, false);
     assert.match(started.body.run, /--exclude='node_modules'.*--exclude='\.env\*'/);
+    assert.match(started.body.runInPowerShell, /tar\.exe .*curl\.exe /); // the same upload, for Windows PowerShell (#23)
     assert.equal((await dan.call("deploy_status", { id: "hello" })).body.state, "uploading");
 
     await upload(started.body.run, { Dockerfile: "FROM node:24-slim\n", "server.js": "// hi\n" });

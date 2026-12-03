@@ -23,11 +23,27 @@ export async function startDeploy(sql: Sql, cloud: CloudAdapter, toolId: string,
   const up = await cloud.builder.createUpload(toolId);
   const id = `d-${randomBytes(5).toString("hex")}`;
   await createDeployment(sql, { id, toolId, createdBy: by, sourceId: up.sourceId, uploadUntil: up.expiresAt, message: message?.trim() || null });
+  return { id, ...uploadCommands(id, up.url), expiresAt: up.expiresAt };
+}
+
+/**
+ * The commands that pack the tool's folder and upload it to `url`: one for POSIX shells (macOS, Linux,
+ * and Git Bash on Windows) and one for Windows PowerShell 5.1, which has no && and where `curl` means
+ * Invoke-WebRequest. Windows 10+ ships bsdtar as tar.exe, so the excludes are the same. The URL is in
+ * single quotes in both, as it has & in it.
+ */
+export function uploadCommands(id: string, url: string) {
+  const excludes = EXCLUDE.map((e) => `--exclude='${e}'`).join(" ");
   const archive = `"\${TMPDIR:-/tmp}/kuriko-${id}.tgz"`;
   const command =
-    `COPYFILE_DISABLE=1 tar -czf ${archive} ${EXCLUDE.map((e) => `--exclude='${e}'`).join(" ")} . && ` +
-    `curl -fsS -X PUT -H 'content-type: application/gzip' --upload-file ${archive} '${up.url}' && rm -f ${archive}`;
-  return { id, command, expiresAt: up.expiresAt };
+    `COPYFILE_DISABLE=1 tar -czf ${archive} ${excludes} . && ` +
+    `curl -fsS -X PUT -H 'content-type: application/gzip' --upload-file ${archive} '${url}' && rm -f ${archive}`;
+  // Nothing is uploaded if tar fails, the archive is removed either way, and a failure still shows as one.
+  const powershell =
+    `$a = Join-Path $env:TEMP 'kuriko-${id}.tgz'; $ok = $false; tar.exe -czf $a ${excludes} .; ` +
+    `if ($?) { curl.exe -fsS -X PUT -H 'content-type: application/gzip' --upload-file $a '${url}'; $ok = $? }; ` +
+    `Remove-Item -Force -ErrorAction SilentlyContinue $a; if (-not $ok) { Write-Error 'Packing or uploading the tool failed' }`;
+  return { command, powershell };
 }
 
 /**
