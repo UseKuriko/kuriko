@@ -9,6 +9,6 @@
   },
   "dependencies": {
     "@iconify-json/logos": "1.2.21",
-    "simple-icons": "16.38.1"
+    "simple-icons": "16.39.0"
   }
 }
