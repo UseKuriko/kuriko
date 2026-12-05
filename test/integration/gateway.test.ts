@@ -13,7 +13,7 @@ import { createLocalAdapter } from "@kuriko/adapter-local";
 import { DEFAULT_MAX_RECORDS_PER_DAY, describeChange, diffPolicy, normalize, type PolicyState } from "@kuriko/access";
 import { applyGatewayRole, applyPolicy, checkPerson, connect, getDeployment, getTool, hereNow, migrate, personHoldings, removeArchivedTool, removePerson, policyHash, readPolicyState, retirePreviews, takenOriginTags, archivedToolsToRemove, type Sql } from "@kuriko/db";
 import { startGateway } from "@kuriko/gateway";
-import { GUIDE } from "../../apps/gateway/src/server.ts";
+import { BUILD_GUIDE, GUIDE } from "../../apps/gateway/src/server.ts";
 import { createVerifier } from "../../apps/gateway/src/auth.ts";
 import { createConnectorReader, type ConnectorReader } from "../../apps/gateway/src/connectors.ts";
 import { createConnections, type Connections } from "../../apps/gateway/src/connections.ts";
@@ -223,7 +223,7 @@ describe("gateway", () => {
 
   test("each role only sees the tools it may use", async () => {
     const viewer = ["add_tool_records", "disconnect", "list_connectors", "list_tools", "my_connections", "open_tool", "read_tool_records", "remove_tool_records", "update_tool_records", "whoami"];
-    const builder = [...viewer, "archive_tool", "deploy_files", "deploy_status", "deploy_tool", "get_tool_source", "publish_tool", "query_data", "register_tool", "request_access", "restore_tool", "rollback_tool", "share_tool"].sort();
+    const builder = [...viewer, "archive_tool", "deploy_files", "deploy_status", "deploy_tool", "get_build_guide", "get_tool_source", "publish_tool", "query_data", "register_tool", "request_access", "restore_tool", "rollback_tool", "share_tool"].sort();
     assert.deepEqual(await (await as("priya")).toolNames(), viewer);
     assert.deepEqual(await (await as("dan")).toolNames(), builder);
     // MCP is for building: admins get the builder's tools, and administer in Kuriko's admin pages.
@@ -231,7 +231,9 @@ describe("gateway", () => {
   });
 
   test("every Claude that connects gets the guide to building on Kuriko", async () => {
-    const guide = (await as("priya")).instructions() ?? "";
+    assert.match((await as("priya")).instructions() ?? "", /get_build_guide/);
+    assert.ok((await (await as("dan")).toolNames()).includes("get_build_guide"));
+    const guide = BUILD_GUIDE;
     for (const step of ["register_tool", "./_kuriko/sdk.js", "./_kuriko/ui.css", "X-Forwarded-Prefix", "deploy_files", "deploy_tool", "storage.googleapis.com", "deploy_status", "publish_tool"])
       assert.ok(guide.includes(step), step);
     // Each file is written once, into the call, and a change sends only what changed.
