@@ -51,7 +51,7 @@ The sign-in page lists everyone, and one click signs in as them. It's the local 
 Claude Code stays signed in as whoever it signed in as. To build as someone else, sign out of Kuriko in the browser first, then in Claude Code run `/mcp`, choose `kuriko-local`, clear its sign-in and sign in again.
 
 **Things to try:**
-- Share a deals tool with everyone, then open it as **Lena** (finance). She sees the customers' emails that Dan sees as `•••`.
+- Share a deals tool with everyone, sign in as **Tariq** and approve the share in **Admin → Reviews** (sharing with everyone waits for an admin review before others can open it), then open it as **Lena** (finance). She sees the customers' emails that Dan sees as `•••`.
 - Open the same tool as **Priya** (support). Her teams don't cover deals, so she can't open it at all.
 - Build a CRM contacts tool as Dan, then open it as **Sam**. Each of them can change only the contacts they own. **Maya** (ops) can change anyone's.
 - Sign in as **Tariq** and open **Admin**: who has which access, the data sources and their rules, every tool, and recent activity from the audit log.
