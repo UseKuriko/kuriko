@@ -3,7 +3,7 @@
 # your infrastructure. Nothing secret goes in this file or in Terraform state.
 #
 # Two versions have to match: the `?ref=` below (the module) and `kuriko_version` (the images). Both
-# are the release you run, e.g. v0.19.0 and 0.19.0. Upgrading means changing both: see "Upgrading" in
+# are the release you run, e.g. v0.18.0 and 0.18.0. Upgrading means changing both: see "Upgrading" in
 # the guide (the migrate job moves first, with migrate_version).
 
 terraform {
@@ -19,7 +19,7 @@ terraform {
 
 variable "subscription_id" { type = string }
 variable "key_vault_id" { type = string }   # Kuriko's vault: RBAC permissions, purge protection on
-variable "kuriko_version" { type = string } # a Kuriko release, e.g. "0.19.0"
+variable "kuriko_version" { type = string } # a Kuriko release, e.g. "0.18.0"
 variable "tenant_id" { type = string }      # your Entra tenant
 variable "idp_client_id" { type = string }  # the sign-in app you registered
 variable "idp_domain" { type = string }     # your company's email domain, e.g. "acme.com"
@@ -35,7 +35,7 @@ variable "db_password" { # from `kuriko secrets`: it prints how to set this
 }
 
 module "kuriko" {
-  source = "github.com/UseKuriko/kuriko//infra/terraform/azure?ref=v0.19.0"
+  source = "github.com/UseKuriko/kuriko//infra/terraform/azure?ref=v0.18.0"
 
   subscription_id           = var.subscription_id
   name                      = "acme" # short (3-11 lowercase letters and digits): names registries, storage and the database server

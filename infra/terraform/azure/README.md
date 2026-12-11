@@ -41,7 +41,7 @@ Tools themselves have no identity at all. Their images are pulled with a pull-on
 ```bash
 export SUBSCRIPTION=<subscription id>
 export VAULT=<vault name>
-export KURIKO=<release, e.g. 0.19.0>
+export KURIKO=<release, e.g. 0.18.0>
 ```
 
 ### 1. Kuriko's own secrets
