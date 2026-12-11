@@ -11,10 +11,13 @@ test("the Terraform-only example pins the module to a release no older than the 
   const main = read("infra/terraform/gcp/examples/terraform-only/main.tf");
   const pin = /github\.com\/UseKuriko\/kuriko\/\/infra\/terraform\/gcp\?ref=v(\d+\.\d+\.\d+)"/.exec(main);
   assert.ok(pin, "the example's module source must be github.com/UseKuriko/kuriko//infra/terraform/gcp?ref=vX.Y.Z");
-  const cli = (JSON.parse(read("apps/cli/package.json")) as { version: string }).version.replace(/-.*/, "");
-  const [p, c] = [parts(pin[1]!), parts(cli)];
+  const version = (JSON.parse(read("apps/cli/package.json")) as { version: string }).version;
+  // A canary (0.18.0-canary.1) previews a release that isn't out yet, so the example can't pin it:
+  // it keeps the last release until that one ships.
+  if (version.includes("-")) return;
+  const [p, c] = [parts(pin[1]!), parts(version)];
   const older = p[0]! < c[0]! || (p[0] === c[0] && (p[1]! < c[1]! || (p[1] === c[1] && p[2]! < c[2]!)));
-  assert.ok(!older, `the example pins v${pin[1]} but the CLI is ${cli}: update the example's ref and its comment`);
+  assert.ok(!older, `the example pins v${pin[1]} but the CLI is ${version}: update the example's ref and its comment`);
 });
 
 test("the example only uses settings the module has", () => {
