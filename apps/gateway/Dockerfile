@@ -1,6 +1,6 @@
 # MCP + data gateway. Build from the repo root: docker build -f apps/gateway/Dockerfile .
 # No build step: Node runs the TypeScript source directly (type stripping).
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS deps
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/gateway/package.json apps/gateway/
@@ -14,7 +14,7 @@ COPY packages/adapters/azure/package.json packages/adapters/azure/
 RUN npm ci --omit=dev --workspace=@kuriko/gateway --include-workspace-root=false --ignore-scripts --no-audit --no-fund
 
 # The UI kit tools import from ./_kuriko/ui/ (packages/ui-kit), built here so the image serves it.
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS ui-kit
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS ui-kit
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/ui-kit/package.json packages/ui-kit/
@@ -23,7 +23,7 @@ COPY packages/ui-kit packages/ui-kit
 COPY apps/gateway/src/ui.css apps/gateway/src/ui.css
 RUN npm run build -w @kuriko/ui-kit
 
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 ENV NODE_ENV=production
 WORKDIR /app
 # Production dependencies (workspace packages are symlinks into packages/), then the source.
