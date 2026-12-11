@@ -1,6 +1,6 @@
 {
   "name": "@kuriko/cli",
-  "version": "0.17.2",
+  "version": "0.18.0-canary.1",
   "private": true,
   "type": "module",
   "bin": {
