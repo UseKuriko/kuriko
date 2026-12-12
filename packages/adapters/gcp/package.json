@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./cleanup": "./src/cleanup.ts",
-    "./job-run": "./src/job-run.ts"
+    "./job-run": "./src/job-run.ts",
+    "./google-groups": "./src/google-groups.ts"
   },
   "dependencies": {
     "@kuriko/adapter-core": "*",

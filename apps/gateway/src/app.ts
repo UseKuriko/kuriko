@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { CloudAdapter } from "@kuriko/adapter-core";
 import { resolvePrincipal } from "@kuriko/access";
 import { loadPolicy, withDirectoryTeams, type Sql } from "@kuriko/db";
-import { AuthError, createVerifier, type VerifyAccessToken } from "./auth.ts";
+import { AuthError, type VerifyAccessToken } from "./auth.ts";
 import { createApi } from "./api.ts";
 import type { ConnectorReader } from "./connectors.ts";
 import { createServer } from "./server.ts";
@@ -30,8 +30,6 @@ export interface GatewayOptions {
   webUrl: string;
   /** People's own connections to per-person data sources; without it, /connect isn't served. */
   connections?: Connections;
-  /** The service account Google signs deploy events as (Pub/Sub push). Unset: no events, deploys move when checked. */
-  eventsAccount?: string;
   /** Counts how tools are used, for their Analytics pages. Unset: nothing is counted. */
   activity?: Activity;
   log?: (msg: string) => void;
@@ -80,8 +78,6 @@ export async function startGateway(options: GatewayOptions) {
           sql: o.sql,
           cloud: o.cloud,
           verifyPass: o.verifyPass(`${base}/api`),
-          verifyEvent: o.eventsAccount ? createVerifier({ issuer: "https://accounts.google.com", audience: `${base}/hooks`, groupsClaim: "groups" }) : null,
-          eventsAccount: o.eventsAccount ?? null,
           publicUrl: base!,
           log,
         });

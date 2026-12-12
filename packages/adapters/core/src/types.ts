@@ -197,6 +197,53 @@ export interface JobRun {
   startedBy(): Promise<string>;
 }
 
+/**
+ * Google Workspace's groups, read as the install's web app: what Kuriko needs to know who's in which
+ * group when people sign in with Google, whose sign-in tokens carry no groups. Which groups to ask
+ * about is the web app's business; this is only who asks.
+ *
+ * Not part of CloudAdapter, which is the gateway's: the gateway never reads the company's directory.
+ * Where people sign in is separate from where Kuriko runs, so any cloud may offer this: Google Cloud
+ * as its own service account, another cloud by having Google trust its identity (none does yet).
+ */
+export interface GoogleGroupsIdentity {
+  /**
+   * A short-lived Google access token that can read Workspace groups and their members, and nothing
+   * else (scope cloud-identity.groups.readonly). There's deliberately no way to ask for more.
+   */
+  token(): Promise<string>;
+}
+
+/** What a deploy event is about: a build that finished, or an upload that arrived. */
+export type DeployEvent = { build: string } | { source: string };
+
+/** The call to /hooks/* didn't come from the cloud itself. */
+export class EventRefusedError extends Error {
+  override name = "EventRefusedError";
+}
+
+/**
+ * A cloud that calls the gateway when a build finishes or an upload arrives (POST /hooks/<kind>),
+ * so deploys move on without waiting to be checked. Without it, they're checked when someone looks.
+ */
+export interface DeployEvents {
+  /**
+   * Checks the call came from the cloud itself, before reading anything else, and says what it's
+   * about. Throws EventRefusedError if it isn't the cloud's own. Null for a call about something
+   * that isn't a deploy, or that can't be read: answered and not retried.
+   */
+  read(call: {
+    /** /hooks/<kind> */
+    path: string;
+    /** The Authorization header. */
+    authorization: string | undefined;
+    /** The gateway's own address for its hooks, which a genuine call is addressed to. */
+    audience: string;
+    /** The request body, read only once the call is checked. */
+    body: () => Promise<unknown>;
+  }): Promise<DeployEvent | null>;
+}
+
 export interface CloudAdapter {
   name: string;
   runtime: Runtime;
@@ -206,6 +253,8 @@ export interface CloudAdapter {
   keys: Keys;
   /** Only on a cloud whose own identity BigQuery accepts (Google Cloud). */
   bigquery?: BigQueryIdentity;
+  /** Only on a cloud that calls the gateway about deploys (Google Cloud, through Pub/Sub). */
+  events?: DeployEvents;
 }
 
 export class NotFoundError extends Error {

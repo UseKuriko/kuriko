@@ -3,6 +3,7 @@ import { createApi, createAuthedFetch, type AuthedFetch, type Call } from "./api
 import { GcpAddresses } from "./addresses.ts";
 import { bigQueryIdentity } from "./bigquery.ts";
 import { GcpBuilder, type GcpBuilderConfig } from "./builder.ts";
+import { GcpDeployEvents } from "./events.ts";
 import { GcpKeys } from "./keys.ts";
 import { GcpRuntime } from "./runtime.ts";
 import { GcpSecrets } from "./secrets.ts";
@@ -24,6 +25,8 @@ export interface GcpAdapterConfig extends Omit<GcpBuilderConfig, "project" | "re
   previewsKept?: number;
   /** Tags on the gateway's own service, one per tool's address (Terraform's tool_address_tags). */
   toolAddressTags?: readonly string[];
+  /** The service account Pub/Sub pushes deploy events as (Terraform's kuriko-events). Unset: no events, deploys are checked instead. */
+  eventsAccount?: string;
   /** For tests: a different way to call Google's APIs. */
   call?: Call;
   fetch?: AuthedFetch;
@@ -58,6 +61,7 @@ export function createGcpAdapter(cfg: GcpAdapterConfig): CloudAdapter {
     secrets: new GcpSecrets(call, cfg.project),
     keys: new GcpKeys(call, cfg.kmsKey),
     bigquery: bigQueryIdentity(cfg.project, authed),
+    ...(cfg.eventsAccount ? { events: new GcpDeployEvents({ account: cfg.eventsAccount }) } : {}),
   };
 }
 
@@ -79,5 +83,6 @@ export function fromEnv(env: Env): CloudAdapter {
     toolSubnetwork: setting(env, "KURIKO_GCP_TOOLS_SUBNETWORK"),
     // Tags on the gateway's own service, one per tool's address, made by Terraform (comma-separated).
     toolAddressTags: setting(env, "KURIKO_TOOL_ADDRESS_TAGS").split(",").filter(Boolean),
+    eventsAccount: env.KURIKO_EVENTS_SERVICE_ACCOUNT || undefined,
   });
 }

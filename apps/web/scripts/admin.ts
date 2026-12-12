@@ -19,7 +19,6 @@
 import { diffPolicy, parsePolicy, policyToFile, type PolicyState } from "@kuriko/access";
 import { applyPolicy, connect, lastPolicyApply, personHoldings, policyHash, readPolicyState, removeArchivedTool, removePerson, takenOriginTags, archivedToolsToRemove } from "@kuriko/db";
 
-import { GoogleAuth, Impersonated } from "google-auth-library";
 import { googleWorkspaceGroups } from "../src/lib/google-groups.ts";
 import { getAuth } from "../src/lib/auth.ts";
 import { keysFromOtherSecrets } from "../src/lib/auth-keys.ts";
@@ -34,19 +33,6 @@ function policyArg(b64: string | undefined): PolicyState {
   const state = JSON.parse(Buffer.from(b64, "base64").toString("utf8")) as PolicyState;
   // Secret refs arrive resolved (projects/<p>/secrets/<name>), which the file format also accepts.
   return parsePolicy(policyToFile(state), (ref) => ref);
-}
-
-/** A short-lived token for another service account, with the one scope group lookups need. */
-function tokenFor(serviceAccount: string) {
-  return async () => {
-    const asWeb = new Impersonated({
-      sourceClient: await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient(),
-      targetPrincipal: serviceAccount,
-      targetScopes: ["https://www.googleapis.com/auth/cloud-identity.groups.readonly"],
-      lifetime: 300,
-    });
-    return (await asWeb.getAccessToken()).token;
-  };
 }
 
 async function withDb<T>(fn: (sql: ReturnType<typeof connect>) => Promise<T>): Promise<T> {
@@ -65,8 +51,10 @@ async function main(): Promise<number> {
       if (!email || !groups.length) throw new Error("usage: check-groups <email> <group-email>...");
       // As kuriko-web, which looks groups up at every sign-in: the check is whether Google lets it.
       // This job runs as kuriko-migrate, so it borrows a short-lived token for kuriko-web's account.
-      const web = process.env.KURIKO_WEB_SERVICE_ACCOUNT;
-      const found = await googleWorkspaceGroups(web ? { getToken: tokenFor(web) } : {})(email, groups);
+      // Only Google Cloud installs look groups up this way today (`kuriko install` on Google Cloud runs it).
+      const { gcpGoogleGroupsIdentity } = await import("@kuriko/adapter-gcp/google-groups");
+      const asWeb = gcpGoogleGroupsIdentity({ actAs: process.env.KURIKO_WEB_SERVICE_ACCOUNT || undefined });
+      const found = await googleWorkspaceGroups({ getToken: () => asWeb.token() })(email, groups);
       console.log(`groups for ${email}: ${found.length ? found.join(", ") : "(none of those)"}`);
       return found.includes(groups[0]!.toLowerCase()) ? 0 : 3;
     }

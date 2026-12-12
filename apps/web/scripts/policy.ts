@@ -2,20 +2,15 @@
 //   gcloud run jobs execute kuriko-migrate --args=scripts/policy.ts,plan,<base64 policy.yaml>
 //   az containerapp job start -n kuriko-migrate -g <group> --command node --args scripts/policy.ts plan <base64 policy.yaml>
 // The interface is described in ../src/lib/policy-task.ts.
-import type { JobRun } from "@kuriko/adapter-core";
 import { connect } from "@kuriko/db";
+import { thisJobRun } from "../src/lib/cloud.ts";
 import { policyTask, runPolicyTask } from "../src/lib/policy-task.ts";
-
-/** This run, as the cloud it's in sees it. Only that cloud's package is loaded. */
-async function thisRun(cloud: string): Promise<JobRun> {
-  if (cloud === "gcp") return new (await import("@kuriko/adapter-gcp/job-run")).GcpJobRun();
-  if (cloud === "azure") return new (await import("@kuriko/adapter-azure/job-run")).AzureJobRun();
-  throw new Error(`KURIKO_CLOUD=${cloud}: policy apply runs only in a cloud install (gcp, azure).`);
-}
 
 async function main() {
   const task = policyTask(process.argv.slice(2));
-  const job = await thisRun(process.env.KURIKO_CLOUD || "gcp");
+  // A Google Cloud migrate job moves to a new release before its module does (upgrade step 1), and
+  // modules before 0.19 didn't say which cloud it's in.
+  const job = await thisJobRun(process.env.KURIKO_CLOUD || "gcp");
   const sql = connect(process.env.DATABASE_URL!, { max: 1 });
   try {
     for (const line of await runPolicyTask(task, { sql, job, dataSourceSecrets: process.env.KURIKO_DATA_SOURCE_SECRETS })) console.log(line);

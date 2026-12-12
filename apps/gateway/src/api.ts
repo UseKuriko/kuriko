@@ -5,10 +5,10 @@
 //                        tool's own address for opening it, archiving and restoring it (its owner or
 //                        an admin), and what Admin → Tools does (export, delete, undo a delete). kuriko-web sends a pass for that person
 //                        with each call, so the same rules as MCP apply.
-//   /hooks/<event>       Google telling the gateway an upload landed or a build finished (Pub/Sub
-//                        push, signed by Google as kuriko-events), so deploys finish on their own.
+//   /hooks/<event>       the cloud telling the gateway an upload landed or a build finished, so deploys
+//                        finish on their own. Each cloud checks its own calls (CloudAdapter.events).
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { CloudAdapter } from "@kuriko/adapter-core";
+import { EventRefusedError, type CloudAdapter, type DeployEvent } from "@kuriko/adapter-core";
 import { canSee, resolvePrincipal, type Principal } from "@kuriko/access";
 import { deploymentByBuild, deploymentBySource, getDeployment, getTool, loadPolicy, recordAudit, withDirectoryTeams, type Deployment, type PublishReview, type Sql } from "@kuriko/db";
 import type { VerifyAccessToken } from "./auth.ts";
@@ -21,10 +21,6 @@ export interface ApiOptions {
   cloud: CloudAdapter;
   /** Verifies kuriko-web's passes for this API (audience <gateway>/api). */
   verifyPass: VerifyAccessToken;
-  /** Verifies Google's push tokens (audience <gateway>/hooks); null where there are no events (local). */
-  verifyEvent: VerifyAccessToken | null;
-  /** The identity Google signs pushes as. */
-  eventsAccount: string | null;
   /** This gateway's own address, which tools' addresses are made under. */
   publicUrl: string;
   log: (msg: string) => void;
@@ -137,26 +133,17 @@ export function createApi(o: ApiOptions) {
 
   async function hook(req: IncomingMessage, res: ServerResponse, path: string) {
     if (req.method !== "POST") return void res.writeHead(405).end();
-    if (!o.verifyEvent || !o.eventsAccount) return json(res, 404, { error: "not found" });
+    const events = o.cloud.events;
+    if (!events) return json(res, 404, { error: "not found" });
+    let about: DeployEvent | null;
     try {
-      const token = /^Bearer (.+)$/i.exec(req.headers.authorization ?? "")?.[1];
-      if (!token) throw new Error("no token");
-      const claims = await o.verifyEvent(token);
-      if (claims.email !== o.eventsAccount) throw new Error("not the events identity");
-    } catch {
-      return json(res, 401, { error: "not Google's events" });
+      about = await events.read({ path, authorization: req.headers.authorization, audience: `${o.publicUrl}/hooks`, body: () => readJson(req) });
+    } catch (e) {
+      if (e instanceof EventRefusedError) return json(res, 401, { error: "not the cloud's own events" });
+      throw e;
     }
-    const msg = (await readJson(req)) as { message?: { data?: string } };
-    let data: Record<string, unknown>;
-    try {
-      data = JSON.parse(Buffer.from(msg.message?.data ?? "", "base64").toString() || "{}");
-    } catch {
-      return void res.writeHead(204).end(); // not ours to retry
-    }
-    const d =
-      path === "/hooks/cloud-build" && typeof data.id === "string" ? await deploymentByBuild(o.sql, data.id)
-      : path === "/hooks/source" && typeof data.name === "string" ? await deploymentBySource(o.sql, data.name)
-      : null;
+    // Builds and uploads that aren't Kuriko deploys, and calls that can't be read, are answered and not retried.
+    const d = !about ? null : "build" in about ? await deploymentByBuild(o.sql, about.build) : await deploymentBySource(o.sql, about.source);
     // Builds and uploads that aren't Kuriko deploys (or already finished) are acknowledged and ignored.
     if (d && d.state !== "ready" && d.state !== "failed") {
       const v = await advance(o.sql, o.cloud, d, auditDone(d.createdBy));

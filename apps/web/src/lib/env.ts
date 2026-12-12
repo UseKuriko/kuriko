@@ -41,7 +41,11 @@ export const env = {
   get authRateLimit() {
     return process.env.KURIKO_AUTH_RATE_LIMIT !== "off";
   },
-  /** The customer's identity provider (one per install for now). */
+  /** The cloud this runs in (gcp, azure), set by the Terraform module. Unset on the local stack. */
+  get cloud() {
+    return process.env.KURIKO_CLOUD || null;
+  },
+  /** The customer's identity provider (one per install for now). Independent of the cloud. */
   get idp() {
     return {
       providerId: process.env.KURIKO_IDP_PROVIDER_ID ?? "idp",
