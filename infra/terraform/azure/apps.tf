@@ -148,15 +148,18 @@ locals {
     KURIKO_REPORT_ID  = var.release.report_id
   }
   web_env = {
-    KURIKO_VERSION           = var.release.version
-    BETTER_AUTH_URL          = local.web_url
-    KURIKO_IDP_PROVIDER_ID   = "idp"
-    KURIKO_IDP_DOMAIN        = var.idp.domain
-    KURIKO_IDP_ISSUER        = var.idp.issuer
-    KURIKO_IDP_CLIENT_ID     = var.idp.client_id
-    KURIKO_IDP_GROUPS_CLAIM  = var.idp.groups_claim
+    KURIKO_VERSION          = var.release.version
+    BETTER_AUTH_URL         = local.web_url
+    KURIKO_IDP_PROVIDER_ID  = "idp"
+    KURIKO_IDP_DOMAIN       = var.idp.domain
+    KURIKO_IDP_ISSUER       = var.idp.issuer
+    KURIKO_IDP_CLIENT_ID    = var.idp.client_id
+    KURIKO_IDP_GROUPS_CLAIM = var.idp.groups_claim
+    # Groups come with the sign-in. Google Workspace's (looked up instead) need a Google identity,
+    # which Kuriko on Azure doesn't have yet: apps/web/src/lib/cloud.ts.
     KURIKO_IDP_GROUPS_SOURCE = "token"
     KURIKO_GATEWAY_RESOURCE  = local.mcp_url
+    KURIKO_CLOUD             = "azure"
   }
   # Environment variable => which of Kuriko's secrets.
   web_secrets = {
@@ -214,7 +217,6 @@ resource "azurerm_container_app_job" "migrate" {
       memory = "1Gi"
       dynamic "env" {
         for_each = merge(local.web_env, {
-          KURIKO_CLOUD               = "azure"
           AZURE_CLIENT_ID            = azurerm_user_assigned_identity.migrate.client_id
           KURIKO_AZURE_JOB           = local.migrate_job_id
           KURIKO_AZURE_KEY_VAULT     = local.vault_url

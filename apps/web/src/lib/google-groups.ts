@@ -1,5 +1,3 @@
-import { GoogleAuth } from "google-auth-library";
-
 /** Where Google's OIDC endpoints live besides the issuer; Better Auth must trust them to sign people in. */
 export const GOOGLE_OIDC_ORIGINS = ["https://oauth2.googleapis.com", "https://openidconnect.googleapis.com", "https://www.googleapis.com"];
 
@@ -13,13 +11,12 @@ export type GroupLookup = (email: string, candidates: string[]) => Promise<strin
  * `kuriko-builders@company.com`): for each, Kuriko lists its members, nested groups included, and
  * looks for the person. Kuriko never learns which other groups someone is in.
  *
- * Runs as the web app's own identity (on Cloud Run, its service account), which a Workspace admin
- * gives the Groups Reader role. That role can list a group's members but can't ask "which groups
+ * Runs as the web app's own identity, which a Workspace admin gives the Groups Reader role: the
+ * token comes from the cloud Kuriko runs in (lib/cloud.ts), so this works wherever Kuriko runs. That role can list a group's members but can't ask "which groups
  * is this person in?", which is why the lookup starts from the groups.
  */
-export function googleWorkspaceGroups(opts: { getToken?: () => Promise<string | null | undefined>; fetch?: typeof fetch } = {}): GroupLookup {
-  const auth = opts.getToken ? null : new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-identity.groups.readonly"] });
-  const getToken = opts.getToken ?? (() => auth!.getAccessToken());
+export function googleWorkspaceGroups(opts: { getToken: () => Promise<string | null | undefined>; fetch?: typeof fetch }): GroupLookup {
+  const getToken = opts.getToken;
   const doFetch = opts.fetch ?? fetch;
 
   async function call<T>(token: string | null | undefined, path: string, params: Record<string, string>): Promise<T | null> {
@@ -66,9 +63,8 @@ export function googleWorkspaceGroups(opts: { getToken?: () => Promise<string | 
  * with (lib/teams.ts). Null when Workspace has no such group. Same role and identity as above:
  * Groups Reader can list a group's members, which is all this asks.
  */
-export function googleGroupMembers(opts: { getToken?: () => Promise<string | null | undefined>; fetch?: typeof fetch } = {}): (group: string) => Promise<string[] | null> {
-  const auth = opts.getToken ? null : new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-identity.groups.readonly"] });
-  const getToken = opts.getToken ?? (() => auth!.getAccessToken());
+export function googleGroupMembers(opts: { getToken: () => Promise<string | null | undefined>; fetch?: typeof fetch }): (group: string) => Promise<string[] | null> {
+  const getToken = opts.getToken;
   const doFetch = opts.fetch ?? fetch;
   return async (group) => {
     if (!EMAIL.test(group)) return null; // not a Workspace group's email: Workspace can't have it
@@ -108,9 +104,8 @@ export interface DirectoryGroup {
  * policy.yaml names), and the first one Workspace has gives it. Null if there's none to start from,
  * or Groups Reader isn't allowed to list groups; the Share panel then lets people type a team.
  */
-export function googleDirectoryGroups(opts: { getToken?: () => Promise<string | null | undefined>; fetch?: typeof fetch } = {}): (anchors: string[]) => Promise<DirectoryGroup[] | null> {
-  const auth = opts.getToken ? null : new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-identity.groups.readonly"] });
-  const getToken = opts.getToken ?? (() => auth!.getAccessToken());
+export function googleDirectoryGroups(opts: { getToken: () => Promise<string | null | undefined>; fetch?: typeof fetch }): (anchors: string[]) => Promise<DirectoryGroup[] | null> {
+  const getToken = opts.getToken;
   const doFetch = opts.fetch ?? fetch;
   let customer: string | null = null;
   return async (anchors) => {

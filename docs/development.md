@@ -15,9 +15,18 @@ packages/
   adapters/
     core/         cloud interfaces + the contract suite every adapter must pass
     local/        in-process adapter for dev and CI
-    gcp/          first real cloud (then aws/, azure/)
+    gcp/          Google Cloud
+    azure/        Azure
 infra/terraform/  one module per cloud
 ```
+
+### Where Kuriko runs, and where people sign in
+
+They're separate choices. Nothing about a cloud assumes an identity provider, and nothing about an identity provider assumes a cloud:
+
+- **Sign-in** is any OIDC provider. The gateway checks tokens from the configured issuer and reads groups from the claim it's told to (`OIDC_GROUPS_CLAIM`); the web app does the same, unless groups are looked up instead (`KURIKO_IDP_GROUPS_SOURCE=google-workspace`, for Google, whose tokens carry none).
+- **What a cloud does** is behind `packages/adapters/core`. The gateway's adapter (`CloudAdapter`) runs tools, builds, reads secrets and, where the cloud sends them, checks deploy events (`events`). The web app and migrate job use only what they need, by `KURIKO_CLOUD` (`apps/web/src/lib/cloud.ts`): who started a job (`JobRun`), and a token for reading Google Workspace's groups (`GoogleGroupsIdentity`). That token is the web app's own; the gateway's identity never reads the company's directory.
+- So Google sign-in on a cloud other than Google Cloud is one thing: that cloud's adapter offering a `GoogleGroupsIdentity` (Google can trust another cloud's identity, with no key). Until a cloud does, the web app refuses to start with `google-workspace` groups there, and says why. Okta or Entra on Google Cloud needs nothing from the adapters.
 
 ## Running it
 

@@ -10,14 +10,16 @@ import "server-only";
 import { isSystemGroup } from "@kuriko/access";
 import { saveTeam, sharedTeams, staleTeams, type Sql } from "@kuriko/db/client";
 import { googleDirectoryGroups, googleGroupMembers, type DirectoryGroup } from "./google-groups.ts";
+import { googleGroupsToken } from "./cloud.ts";
 import { env } from "./env.ts";
 
 export const TEAM_MAX_AGE_S = 10 * 60;
+const getToken = () => googleGroupsToken(env.cloud);
 /** How long one refresh may hold up a page or sign-in; whatever's left is read next time. */
 const BUDGET_MS = 4000;
 
 let members: ((group: string) => Promise<string[] | null>) | null | undefined;
-const directory = () => (members === undefined ? (members = env.idp.groupsSource === "google-workspace" ? googleGroupMembers() : null) : members);
+const directory = () => (members === undefined ? (members = env.idp.groupsSource === "google-workspace" ? googleGroupMembers({ getToken }) : null) : members);
 
 /**
  * Reads these teams' members from the directory now (`force`), or those not read in the last
@@ -55,7 +57,7 @@ let listing: { at: number; groups: DirectoryGroup[] | null } | null = null;
  * Kuriko can't list them (another IdP, or Groups Reader isn't allowed to): then teams are typed in.
  */
 export async function directoryGroups(sql: Sql): Promise<DirectoryGroup[] | null> {
-  if (lister === undefined) lister = env.idp.groupsSource === "google-workspace" ? googleDirectoryGroups() : null;
+  if (lister === undefined) lister = env.idp.groupsSource === "google-workspace" ? googleDirectoryGroups({ getToken }) : null;
   if (!lister) return null;
   if (listing && Date.now() - listing.at < LISTING_MAX_AGE_MS) return listing.groups;
   try {

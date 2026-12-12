@@ -663,6 +663,8 @@ locals {
     KURIKO_IDP_GROUPS_CLAIM  = var.idp.groups_claim
     KURIKO_IDP_GROUPS_SOURCE = var.idp.groups_source
     KURIKO_GATEWAY_RESOURCE  = local.mcp_url
+    # Where it runs, separate from where people sign in: which cloud's identity reads Workspace groups.
+    KURIKO_CLOUD = "gcp"
   }
   web_secrets = {
     # Its own role (packages/db/src/roles.ts), never the owner's.

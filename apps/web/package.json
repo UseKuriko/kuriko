@@ -25,7 +25,6 @@
     "@kuriko/db": "*",
     "better-auth": "1.7.28",
     "better-call": "1.4.6",
-    "google-auth-library": "11.3.4",
     "next": "16.4.6",
     "pg": "^8.16.0",
     "react": "19.3.0",

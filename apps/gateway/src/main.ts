@@ -60,7 +60,6 @@ const gw = await startGateway({
   // Passes for opening tools are signed by the same issuer, for a different audience.
   verifyPass: (audience) => createVerifier({ ...oidc, audience }),
   webUrl: env("KURIKO_WEB_URL", new URL(issuer).origin),
-  eventsAccount: process.env.KURIKO_EVENTS_SERVICE_ACCOUNT || undefined,
 });
 console.log(`[gateway] MCP on ${gw.url}/mcp (issuer ${issuer})`);
 
