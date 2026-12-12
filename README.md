@@ -21,8 +21,8 @@
 
 <p align="center">
   <img alt="Google Cloud" src="https://img.shields.io/badge/Google%20Cloud-4285F4?logo=googlecloud&logoColor=white">
+  <img alt="Azure" src="https://img.shields.io/badge/Azure-0078D4">
   <img alt="AWS coming soon" src="https://img.shields.io/badge/AWS-coming%20soon-lightgrey">
-  <img alt="Azure coming soon" src="https://img.shields.io/badge/Azure-coming%20soon-lightgrey">
 </p>
 <p align="center">
   <img alt="Claude" src="https://img.shields.io/badge/Claude-D97757?logo=claude&logoColor=white">
@@ -54,7 +54,7 @@ People build tools in the AI they already use (Claude Code, Codex, Cursor and ot
 
 <table>
 <tr><td><b>Build with the AI you already use</b></td><td>Connect Claude Code, Codex, Cursor or another MCP app and ask for a tool. Kuriko builds it, gives you a preview, and publishes it when you say so.</td></tr>
-<tr><td><b>Your cloud or ours</b></td><td>Self-host it in your own Google Cloud project (AWS and Azure are coming), or let Kuriko run it for you, in a project of its own. People sign in with Google Workspace; managed installs also take Okta, Entra ID or another OIDC provider.</td></tr>
+<tr><td><b>Your cloud or ours</b></td><td>Self-host it in your own cloud, or let Kuriko run it for you, in a project of its own. People sign in with their company accounts.</td></tr>
 <tr><td><b>Company data, safely</b></td><td>Tools read Postgres, BigQuery, Snowflake and JSON APIs only through Kuriko's gateway, as each viewer, with their grants, masking and row rules. Tools never hold a credential, and every read is in the audit log.</td></tr>
 <tr><td><b>Shared like a document</b></td><td>Share a tool with people, teams or everyone, as viewers or editors, and with people and teams as builders who can change it too. Admins can require a review before a tool is shared with everyone.</td></tr>
 <tr><td><b>Deploys you can undo</b></td><td>Every deploy is a preview first. Publishing moves traffic; rolling back moves it back.</td></tr>
@@ -115,7 +115,7 @@ Tools build and run in Docker, as they would in a real install. Ctrl-C stops it;
 
 | | Try it locally | Self-host | Managed by Kuriko |
 | --- | --- | --- | --- |
-| **What** | Everything on your laptop, with Docker | Kuriko in your own Google Cloud project, operated by your team | The same Kuriko, in a project Kuriko runs for you alone |
+| **What** | Everything on your laptop, with Docker | Kuriko in your own cloud, operated by your team | The same Kuriko, in a project Kuriko runs for you alone |
 | **How** | `npm run try` | `npx kuriko install` | `npx kuriko install`, then choose Managed |
 | **Costs** | Nothing | Free; you pay your own cloud bill | Paid |
 | **Sends Kuriko** | An anonymous [report](docs/telemetry.md#trying-kuriko-locally-npm-run-try) of how far each session got, unless you turn it off | A daily [usage report](docs/telemetry.md) of counts, unless you turn it off | Kuriko operates it |
@@ -124,7 +124,7 @@ Self-hosted and managed installs are the same Kuriko: the same images and versio
 
 What differs is who runs the cloud project, and a few things managed installs don't do yet, such as reaching data on a private network: see [docs/managed.md](docs/managed.md).
 
-Self-hosting needs a free access key, which `kuriko install` makes for you after you sign in with GitHub or Google. Prefer to apply it from your own Terraform pipeline instead of running the installer? See [Deploy without the installer](infra/terraform/gcp/README.md#deploy-without-the-installer). You can also build the images from this repository yourself: install from a checkout and they're built and pushed to your own project.
+Kuriko runs on Google Cloud and Azure, with AWS next. Self-hosting needs a free access key, which `kuriko install` makes for you after you sign in with GitHub or Google. Prefer to apply it from your own Terraform pipeline instead of running the installer? Each cloud has a Terraform module with its own guide: [Google Cloud](infra/terraform/gcp/README.md#deploy-without-the-installer), [Azure](infra/terraform/azure/README.md). On Google Cloud you can also build the images from this repository yourself: install from a checkout and they're built and pushed to your own project.
 
 <br/>
 
