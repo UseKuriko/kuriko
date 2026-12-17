@@ -376,7 +376,7 @@ function contribute(
   for (const f of i.feedback) {
     // An owner answering their own tool's requests is building it, not feedback on it.
     if (f.email.toLowerCase() === owner) continue;
-    const ago = daysBetween(dayOf(new Date(f.at), tz), today);
+    const ago = daysBetween(dayOf(new Date(f.at), i.timeZone), today);
     if (ago < 30) {
       active.add(f.email);
       mine(f.email).feedback[FEEDBACK_KEY[f.kind]]++;
