@@ -1,0 +1,16 @@
+{
+  // For trying Kuriko in a GitHub Codespace: open it in VS Code (Codespaces: Connect to Codespace),
+  // then `npm run try`. The forwarded ports then work at the same localhost addresses as on a laptop.
+  "name": "Kuriko",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": false }
+  },
+  "postCreateCommand": "npm ci",
+  "forwardPorts": [3000, 3939, 8080],
+  "portsAttributes": {
+    "3000": { "label": "kuriko-web" },
+    "3939": { "label": "gateway" },
+    "8080": { "label": "Keycloak" }
+  }
+}

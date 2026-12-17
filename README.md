@@ -83,7 +83,7 @@ To try Kuriko locally, run [the quick start](#quick-start) and connect to `http:
 
 ## Quick start
 
-Needs Node 22.18+ and Docker (running):
+Needs Node 22.18+ and Docker (running). No Docker? Open the repo in a GitHub Codespace from VS Code (**Codespaces: Create New Codespace**); it comes with both, so run `npm run try` there.
 
 ```bash
 git clone https://github.com/UseKuriko/kuriko && cd kuriko
