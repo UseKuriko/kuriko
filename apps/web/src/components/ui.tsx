@@ -6,7 +6,9 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 const BUTTON = {
   base: "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0",
-  primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+  // A filled button looks bigger than an outlined one the same size (bright on dark spreads), so its
+  // fill stops 1px short of its edge, like the outline buttons' border.
+  primary: "border border-transparent bg-primary bg-clip-padding text-primary-foreground hover:bg-primary/90",
   outline: "border bg-background hover:bg-muted",
   ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
   size: { sm: "h-8 px-2.5 text-xs", md: "h-9 px-3.5", lg: "h-10 px-4" },
@@ -23,7 +25,7 @@ export function Badge({ children, tone = "muted", className }: { children: React
     green: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
     amber: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
   };
-  return <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", tones[tone], className)}>{children}</span>;
+  return <span className={cx("inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-medium", tones[tone], className)}>{children}</span>;
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
@@ -214,3 +216,10 @@ export const Settings = icon(
 export const Filter = icon(<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />);
 export const Plug = icon(<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />);
 export const PenLine = icon(<path d="M12 20h9M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.85.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.85z" />);
+export const Search = icon(
+  <>
+    <circle cx="11" cy="11" r="8" />
+    <path d="m21 21-4.3-4.3" />
+  </>,
+);
+export const ChevronRight = icon(<path d="m9 18 6-6-6-6" />);

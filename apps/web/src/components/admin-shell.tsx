@@ -215,7 +215,7 @@ const ROLE_COLORS = { Admin: KURIKO_COLORS.circle, Builder: KURIKO_COLORS.square
 
 export function RoleBadge({ role }: { role: Principal["role"] }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap text-foreground">
+    <span className="inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-medium whitespace-nowrap text-foreground">
       <span aria-hidden className="size-1.5 rounded-full" style={{ background: ROLE_COLORS[role] }} />
       {role}
     </span>

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ISSUE_LABELS, ISSUE_LIMITS, type IssueKind } from "@kuriko/access";
-import type { IssueDetail, IssueList } from "@/lib/issues.ts";
-import { ArrowLeft, Check, ChevronUp, CircleCheck, CircleDot, MessageSquare, Plus, Settings, buttonClass, cx } from "@/components/ui.tsx";
+import type { IssueDetail, IssueFilter, IssueList } from "@/lib/issues.ts";
+import { ArrowLeft, Bug, Check, ChevronUp, CircleCheck, CircleDot, Lightbulb, MessageSquare, Rocket, Settings, buttonClass, cx } from "@/components/ui.tsx";
+import { ago as since } from "@/lib/ago.ts";
 
-// A tool's feature requests and bug reports, laid out like a repository's issues: Open/Closed tabs,
-// numbered rows with labels, and an issue page with its timeline and a sidebar.
+// A tool's feedback: feature requests and bug reports in one list, laid out like a repository's
+// issues: Open/Closed tabs, numbered rows with labels, and an issue page with its timeline and a sidebar.
 
 /** Where in the issues the page is: the list, one issue, or the new-issue form. */
 export type IssueAt = number | "new" | null;
@@ -75,7 +76,7 @@ function Labels({ labels }: { labels: string[] }) {
   return (
     <>
       {labels.map((l) => (
-        <span key={l} className={cx("rounded-full px-2 py-0.5 text-[11px] leading-none font-medium", LABEL_STYLE[l] ?? "bg-muted text-muted-foreground")}>
+        <span key={l} className={cx("rounded-sm px-2 py-0.5 text-[11px] leading-none font-medium", LABEL_STYLE[l] ?? "bg-muted text-muted-foreground")}>
           {l}
         </span>
       ))}
@@ -103,24 +104,26 @@ export function IssuesView(props: {
   toolId: string;
   owner: string;
   viewerName: string;
-  kind: IssueKind;
   at: IssueAt;
   onNavigate: (at: IssueAt) => void;
   /** New unread counts, for the sidebar's badges (owners and admins only). */
   onUnread: (u: Record<IssueKind, number>) => void;
 }) {
-  const { toolId, kind, at, onNavigate, onUnread } = props;
+  const { toolId, at, onNavigate, onUnread } = props;
   const [list, setList] = useState<IssueList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<IssueFilter>("all");
+  // Which kind the new-issue form is for: the button that opened it.
+  const [newKind, setNewKind] = useState<IssueKind>("feature");
 
   const refresh = useCallback(async () => {
-    const r = await fetch(`/tools/${toolId}/issues?kind=${kind}`, { cache: "no-store" });
+    const r = await fetch(`/tools/${toolId}/issues?kind=all`, { cache: "no-store" });
     if (!r.ok) return setError("Couldn't load these. Try reloading the page.");
     const l = (await r.json()) as IssueList;
     setError(null);
     setList(l);
     if (l.unread) onUnread(l.unread);
-  }, [toolId, kind, onUnread]);
+  }, [toolId, onUnread]);
 
   // Fresh on every visit to the list, and now and then while it's open.
   useEffect(() => {
@@ -130,19 +133,27 @@ export function IssuesView(props: {
     return () => clearInterval(t);
   }, [at, refresh]);
 
-  if (at === "new") return <NewIssue toolId={toolId} kind={kind} onCancel={() => onNavigate(null)} onCreated={(n) => onNavigate(n)} />;
+  if (at === "new") return <NewIssue toolId={toolId} kind={newKind} onKind={setNewKind} onCancel={() => onNavigate(null)} onCreated={(n) => onNavigate(n)} />;
   if (typeof at === "number")
-    return <IssuePage key={`${kind}-${at}`} toolId={toolId} kind={kind} number={at} owner={props.owner} viewerName={props.viewerName} onBack={() => onNavigate(null)} onRead={refresh} />;
-  return <IssueListView kind={kind} list={list} error={error} onOpen={onNavigate} />;
+    return <IssuePage key={at} toolId={toolId} number={at} owner={props.owner} viewerName={props.viewerName} onBack={() => onNavigate(null)} onRead={refresh} />;
+  return <IssueListView filter={filter} onFilter={setFilter} list={list} error={error} onOpen={onNavigate} onNew={(k) => (setNewKind(k), onNavigate("new"))} />;
 }
 
 // ------------------------------------------------------------------------------------------- list
 
-function IssueListView({ kind, list, error, onOpen }: { kind: IssueKind; list: IssueList | null; error: string | null; onOpen: (at: IssueAt) => void }) {
-  const c = COPY[kind];
+function IssueListView(props: {
+  filter: IssueFilter;
+  onFilter: (f: IssueFilter) => void;
+  list: IssueList | null;
+  error: string | null;
+  onOpen: (at: IssueAt) => void;
+  onNew: (kind: IssueKind) => void;
+}) {
+  const { filter, list, error, onOpen } = props;
   const now = useNow();
   const [showOpen, setShowOpen] = useState(true);
-  const issues = list?.issues ?? [];
+  const issues = (list?.issues ?? []).filter((i) => filter === "all" || i.kind === filter);
+  const noun = filter === "all" ? "feedback" : `${COPY[filter].noun}s`;
   const openCount = issues.filter((i) => i.open).length;
   const visible = issues.filter((i) => i.open === showOpen);
 
@@ -150,12 +161,17 @@ function IssueListView({ kind, list, error, onOpen }: { kind: IssueKind; list: I
     <>
       <div className="mt-8 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{c.note}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Feedback</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Ideas and problems from the people who use this tool. Vote, discuss, and see what changes.</p>
         </div>
-        <button type="button" onClick={() => onOpen("new")} className={buttonClass("primary")}>
-          <Plus /> {c.cta}
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => props.onNew("bug")} className={buttonClass("outline")}>
+            <Bug /> Report a bug
+          </button>
+          <button type="button" onClick={() => props.onNew("feature")} className={buttonClass("primary")}>
+            <Lightbulb /> Request a feature
+          </button>
+        </div>
       </div>
 
       {error && <p className="mt-6 rounded-md border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-700 dark:text-red-400">{error}</p>}
@@ -177,11 +193,31 @@ function IssueListView({ kind, list, error, onOpen }: { kind: IssueKind; list: I
               <Icon className="size-4" /> {list ? label : open ? "Open" : "Closed"}
             </button>
           ))}
+          <div role="radiogroup" aria-label="Kind" className="ml-auto flex items-center gap-0.5 rounded-md border bg-background p-0.5 text-xs">
+            {(
+              [
+                ["all", "All"],
+                ["feature", "Requests"],
+                ["bug", "Bugs"],
+              ] as const
+            ).map(([f, label]) => (
+              <button
+                key={f}
+                type="button"
+                role="radio"
+                aria-checked={filter === f}
+                onClick={() => props.onFilter(f)}
+                className={cx("rounded-[4px] px-2 py-1 transition-colors", filter === f ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         {list && visible.length === 0 && (
           <div className="border-t px-4 py-14 text-center">
             {showOpen ? <CircleDot className="mx-auto size-6 text-muted-foreground" /> : <CircleCheck className="mx-auto size-6 text-muted-foreground" />}
-            <p className="mt-3 text-sm font-medium">{issues.length === 0 ? c.empty : showOpen ? `No open ${c.noun}s.` : `No closed ${c.noun}s.`}</p>
+            <p className="mt-3 text-sm font-medium">{issues.length === 0 ? (filter === "all" ? "No feedback yet." : COPY[filter].empty) : showOpen ? `No open ${noun}.` : `No closed ${noun}.`}</p>
           </div>
         )}
         {!list && !error && <div className="h-28 animate-pulse border-t bg-muted/20" />}
@@ -196,10 +232,14 @@ function IssueListView({ kind, list, error, onOpen }: { kind: IssueKind; list: I
             )}
           >
             {i.open ? <CircleDot className={cx("mt-0.5 size-4 shrink-0", OPEN_ICON)} /> : <CircleCheck className={cx("mt-0.5 size-4 shrink-0", CLOSED_ICON)} />}
+            <span title={i.kind === "bug" ? "Bug report" : "Feature request"} className="mt-0.5 shrink-0 text-muted-foreground">
+              {i.kind === "bug" ? <Bug className="size-4" /> : <Lightbulb className="size-4" />}
+              <span className="sr-only">{i.kind === "bug" ? "Bug report" : "Feature request"}</span>
+            </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-sm font-semibold">{i.title}</span>
-                {i.unread && <span className="rounded-full bg-sky-500 px-1.5 py-px text-[10px] font-semibold text-white">New</span>}
+                {i.unread && <span className="rounded-sm bg-sky-500 px-1.5 py-px text-[10px] font-semibold text-white">New</span>}
                 <Labels labels={i.labels} />
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -227,9 +267,8 @@ function IssueListView({ kind, list, error, onOpen }: { kind: IssueKind; list: I
 
 type Detail = { issue: IssueDetail; names: Record<string, string>; triage: boolean };
 
-function IssuePage(props: { toolId: string; kind: IssueKind; number: number; owner: string; viewerName: string; onBack: () => void; onRead: () => void }) {
-  const { toolId, kind, number, onBack, onRead } = props;
-  const c = COPY[kind];
+function IssuePage(props: { toolId: string; number: number; owner: string; viewerName: string; onBack: () => void; onRead: () => void }) {
+  const { toolId, number, onBack, onRead } = props;
   const now = useNow();
   const [view, setView] = useState<Detail | null>(null);
   const [missing, setMissing] = useState(false);
@@ -267,7 +306,7 @@ function IssuePage(props: { toolId: string; kind: IssueKind; number: number; own
 
   const back = (
     <button type="button" onClick={onBack} className="mt-8 flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
-      <ArrowLeft className="size-4" /> {c.title}
+      <ArrowLeft className="size-4" /> Feedback
     </button>
   );
   if (missing)
@@ -286,6 +325,7 @@ function IssuePage(props: { toolId: string; kind: IssueKind; number: number; own
     );
 
   const { issue, names, triage } = view;
+  const c = COPY[issue.kind];
   const comments = issue.events.filter((e) => e.kind === "comment").length;
 
   return (
@@ -295,7 +335,7 @@ function IssuePage(props: { toolId: string; kind: IssueKind; number: number; own
         {issue.title} <span className="font-light text-muted-foreground">#{issue.number}</span>
       </h1>
       <div className="mt-3 flex flex-wrap items-center gap-2.5 border-b pb-6 text-sm text-muted-foreground">
-        <span className={cx("flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium text-white", issue.open ? "bg-emerald-600" : "bg-violet-600")}>
+        <span className={cx("flex items-center gap-1.5 rounded-sm px-3 py-1 text-sm font-medium text-white", issue.open ? "bg-emerald-600" : "bg-violet-600")}>
           {issue.open ? <CircleDot className="size-4" /> : <CircleCheck className="size-4" />}
           {issue.open ? "Open" : "Closed"}
         </span>
@@ -323,7 +363,7 @@ function IssuePage(props: { toolId: string; kind: IssueKind; number: number; own
                     {e.kind === "closed" ? <CircleCheck className="size-4" /> : <CircleDot className="size-4" />}
                   </span>
                   <span>
-                    <span className="font-semibold text-foreground">{nameFor(names, e.author)}</span> {e.kind === "closed" ? "closed this" : "reopened this"} {ago(e.at, now)}
+                    <span className="font-semibold text-foreground">{nameFor(names, e.author)}</span> {e.kind === "closed" ? (e.deploymentId ? "published the version that fixes this" : "closed this") : "reopened this"} {ago(e.at, now)}
                   </span>
                 </li>
               ),
@@ -369,6 +409,29 @@ function IssuePage(props: { toolId: string; kind: IssueKind; number: number; own
               {nameFor(names, props.owner)}
             </span>
           </Side>
+          {issue.fixes.length > 0 && (
+            <Side title="Fixed by">
+              <ul className="space-y-2">
+                {issue.fixes.map((f) => (
+                  <li key={f.deploy}>
+                    <a
+                      href={f.live ? `/tools/${toolId}` : `/tools/${toolId}?preview=${f.deploy}`}
+                      className="flex items-start gap-2 rounded-md border px-2.5 py-2 transition-colors hover:bg-muted"
+                    >
+                      <Rocket className={cx("mt-0.5 size-4 shrink-0", f.live ? "text-emerald-500" : "text-orange-500")} />
+                      <span className="min-w-0">
+                        <span className="block font-medium">{f.live ? "Live now" : "In a preview"}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          The version from {since(f.at, now)}
+                          {f.live ? "" : ", waiting to be published"}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </Side>
+          )}
           <LabelsSide labels={issue.labels} editable={triage} busy={busy === "labels"} onSave={(labels) => void act("labels", { labels })} />
           <Side title="Votes">
             <button
@@ -398,7 +461,7 @@ function Entry({ name, when, author, children }: { name: string; when: string; a
       <div className="relative min-w-0 flex-1 overflow-hidden rounded-md border bg-card">
         <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{name}</span> commented {when}
-          {author && <span className="ml-auto rounded-full border px-1.5 py-px text-[10px]">Author</span>}
+          {author && <span className="ml-auto rounded-sm border px-1.5 py-px text-[10px]">Author</span>}
         </div>
         <div className="px-3 py-3 text-sm leading-6 break-words whitespace-pre-wrap">{children}</div>
       </div>
@@ -472,7 +535,7 @@ function LabelsSide({ labels, editable, busy, onSave }: { labels: string[]; edit
 
 // ------------------------------------------------------------------------------------------- new
 
-function NewIssue({ toolId, kind, onCancel, onCreated }: { toolId: string; kind: IssueKind; onCancel: () => void; onCreated: (n: number) => void }) {
+function NewIssue({ toolId, kind, onKind, onCancel, onCreated }: { toolId: string; kind: IssueKind; onKind: (k: IssueKind) => void; onCancel: () => void; onCreated: (n: number) => void }) {
   const c = COPY[kind];
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -494,9 +557,28 @@ function NewIssue({ toolId, kind, onCancel, onCreated }: { toolId: string; kind:
   return (
     <>
       <button type="button" onClick={onCancel} className="mt-8 flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
-        <ArrowLeft className="size-4" /> {c.title}
+        <ArrowLeft className="size-4" /> Feedback
       </button>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight">{c.cta}</h1>
+      <div role="radiogroup" aria-label="Kind" className="mt-4 inline-flex rounded-md border p-0.5 text-sm">
+        {(
+          [
+            ["feature", "Feature request", Lightbulb],
+            ["bug", "Bug report", Bug],
+          ] as const
+        ).map(([k, label, Icon]) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={kind === k}
+            onClick={() => onKind(k)}
+            className={cx("flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 transition-colors", kind === k ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}
+          >
+            <Icon className="size-4" /> {label}
+          </button>
+        ))}
+      </div>
       <form
         className="mt-6 flex max-w-3xl flex-col gap-4"
         onSubmit={(e) => {

@@ -67,6 +67,7 @@ export interface Tool {
   archivedBy: string | null;
   /** Its address belonged to a tool that was removed: browsers' storage there is cleared first (tools-proxy.ts). */
   originReused: boolean;
+  createdAt: Date;
 }
 
 const toolSelect = (sql: Sql) => sql`
@@ -74,6 +75,7 @@ const toolSelect = (sql: Sql) => sql`
     t.status, t.archived_at as "archivedAt", t.archived_by as "archivedBy",
     exists (select 1 from removed_tools d where d.origin_tag = t.origin_tag) as "originReused",
     t.live_revision as "liveRevision", t.live_url as "liveUrl", t.origin, t.origin_tag as "originTag", t.collections, t.everyone_role as "everyoneRole",
+    t.created_at as "createdAt",
     coalesce((
       select json_agg(json_build_object('kind', s.kind, 'who', s.who, 'role', s.role, 'addedBy', s.added_by, 'addedAt', s.added_at)
                       order by s.kind, s.who)
@@ -216,7 +218,7 @@ export async function toolByOrigin(sql: Sql, origin: string): Promise<Tool | nul
 /** Creates or replaces a tool and its declared needs atomically. Ownership checks are the caller's job. Collections left out stay as they were. */
 export async function upsertTool(
   sql: Sql,
-  t: Omit<Tool, "visibility" | "liveRevision" | "liveUrl" | "origin" | "originTag" | "collections" | "everyoneRole" | "shares" | "status" | "archivedAt" | "archivedBy" | "originReused"> & { visibility?: Tool["visibility"]; collections?: CollectionSchemas },
+  t: Omit<Tool, "visibility" | "liveRevision" | "liveUrl" | "origin" | "originTag" | "collections" | "everyoneRole" | "shares" | "status" | "archivedAt" | "archivedBy" | "originReused" | "createdAt"> & { visibility?: Tool["visibility"]; collections?: CollectionSchemas },
 ) {
   const collections = t.collections ? sql.json(t.collections as never) : null;
   await sql.begin(async (tx) => {
@@ -246,6 +248,11 @@ export async function deploymentForRevision(sql: Sql, toolId: string, revisionId
 
 export async function setToolVisibility(sql: Sql, id: string, visibility: Tool["visibility"], everyoneRole?: EveryoneRole) {
   await sql`update tools set visibility = ${visibility}, everyone_role = coalesce(${everyoneRole ?? null}, everyone_role), updated_at = now() where id = ${id}`;
+}
+
+/** A tool's name and description, as its owner or an admin set them from its General tab. */
+export async function setToolDetails(sql: Sql, id: string, d: { name: string; description: string }) {
+  await sql`update tools set name = ${d.name}, description = ${d.description}, updated_at = now() where id = ${id}`;
 }
 
 /** Shares a tool with everyone only if this revision is still what's live. False: it isn't. */

@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Sql } from "@kuriko/db";
-import { checkReport, milestoneChanged, reportBody, settingFrom, startLocalUsage, type LocalReport, type SessionCounts } from "./local-usage.ts";
+import { checkReport, milestoneChanged, reportBody, settingFrom, startLocalUsage, webChildEnv, type LocalReport, type SessionCounts } from "./local-usage.ts";
 
 const FIELDS = ["format", "installId", "sessionId", "version", "os", "node", "day", "stage", "failedAt", "minutes", "stopped", "signedIn", "mcpConnected", "mcpClients", "deploys", "deploysReady", "minutesToFirstDeploy", "published", "toolsOpened"];
 
@@ -232,4 +232,16 @@ test("a state file that isn't one is started over", () => {
 test("checkReport accepts what this run makes", () => {
   const h = harness();
   assert.ok(checkReport(saved(h.file).sessions[0]!.report));
+});
+
+test("webChildEnv disables Next.js telemetry when Kuriko telemetry is off", () => {
+  const base = { PATH: "/usr/bin" };
+  assert.deepEqual(webChildEnv(base, "off"), { PATH: "/usr/bin", NEXT_TELEMETRY_DISABLED: "1" });
+  assert.equal(webChildEnv(base, "on"), base);
+  assert.equal(webChildEnv(base, "debug"), base);
+});
+
+test("debug mode banner says it prints the report instead of sending it", () => {
+  const h = harness({ env: { KURIKO_TELEMETRY: "debug" } });
+  assert.match(h.logs[0]!, /prints Kuriko's anonymous usage report instead of sending it/);
 });

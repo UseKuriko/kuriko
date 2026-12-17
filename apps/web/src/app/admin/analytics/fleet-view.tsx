@@ -242,7 +242,7 @@ function ToolItem({ t, today }: { t: ToolRow; today: string }) {
         </div>
       </div>
       <span className="justify-self-end sm:justify-self-start">
-        <span title={TOOL_STATUS_HINT[t.status]} className={cx("inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap", STATUS_STYLE[t.status])}>{TOOL_STATUS_LABEL[t.status]}</span>
+        <span title={TOOL_STATUS_HINT[t.status]} className={cx("inline-flex rounded-sm px-2 py-0.5 text-[11px] font-medium whitespace-nowrap", STATUS_STYLE[t.status])}>{TOOL_STATUS_LABEL[t.status]}</span>
       </span>
       <Strip strip={levels} className="hidden sm:flex" />
       <span className="hidden text-right text-sm tabular-nums sm:block">

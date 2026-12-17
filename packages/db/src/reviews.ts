@@ -41,6 +41,12 @@ export async function getReview(sql: Sql, toolId: string, id: string): Promise<P
   return r ?? null;
 }
 
+/** Withdraws a share waiting for review: its owner took everyone off again. True if one was waiting. */
+export async function withdrawShareReview(sql: Sql, toolId: string): Promise<boolean> {
+  const r = await sql`update publish_reviews set status = 'superseded', decided_at = now() where tool_id = ${toolId} and status = 'pending' and kind = 'share'`;
+  return r.count > 0;
+}
+
 /** The request waiting for this tool, if any. */
 export async function pendingReview(sql: Sql, toolId: string): Promise<PublishReview | null> {
   const [r] = await sql<PublishReview[]>`${reviewSelect(sql)} where tool_id = ${toolId} and status = 'pending'`;

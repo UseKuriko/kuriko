@@ -38,7 +38,7 @@ export default async function AdminReviews({ searchParams }: { searchParams: Sea
                     <a className="text-sm underline underline-offset-4" href={openHref(r.toolId, r.deploymentId && r.kind !== "share" ? `/t/${r.toolId}/?kuriko-preview=${r.deploymentId}` : `/t/${r.toolId}/?kuriko-preview=off`)} target="_blank" rel="noreferrer">
                       Open {r.deploymentId && r.kind !== "share" ? `version ${r.deploymentId}` : "the live version"}
                     </a>
-                    <a className="text-sm underline underline-offset-4" href={`/tools/${r.toolId}?view=deployments`}>
+                    <a className="text-sm underline underline-offset-4" href={`/tools/${r.toolId}?view=versions`}>
                       Tool page
                     </a>
                   </div>

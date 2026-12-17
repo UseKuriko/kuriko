@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import type { DeployRow, ToolView } from "@/lib/tool-page.ts";
 import { SharePanel } from "./share-panel.tsx";
-import { ArrowUpCircle, Badge, Check, ExternalLink, Eye, Lock, MoreHorizontal, RotateCcw, ScrollText, X, buttonClass, cx } from "@/components/ui.tsx";
+import { Lifecycle, newerPreview } from "./lifecycle.tsx";
+import { ago } from "@/lib/ago.ts";
+import { ArrowUpCircle, Check, ExternalLink, Eye, MoreHorizontal, RotateCcw, ScrollText, X, buttonClass, cx } from "@/components/ui.tsx";
 
 const MOVING: DeployRow["state"][] = ["uploading", "building", "deploying"];
 
@@ -15,23 +17,14 @@ const STATUS: Record<DeployRow["state"], { label: string; dot: string; text: str
   failed: { label: "Failed", dot: "bg-red-500", text: "text-red-700 dark:text-red-400" },
 };
 
-function ago(iso: string, now: number) {
-  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (s < 45) return "just now";
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.round(h / 24);
-  return d < 30 ? `${d}d ago` : new Date(iso).toLocaleDateString();
-}
-
 const person = (email: string) => email.split("@")[0];
 
 export function DeploysView({ initial, onChange, onPreview }: { initial: ToolView; onChange?: (v: ToolView) => void; onPreview: (deploy: string) => void }) {
   const [view, setViewState] = useState(initial);
   const setView = useCallback((v: ToolView) => (setViewState(v), onChange?.(v)), [onChange]);
-  const [now, setNow] = useState(() => Date.now());
+  // The first render uses the server's clock, so its "3 minutes ago" matches what the server sent;
+  // the browser's clock takes over straight after.
+  const [now, setNow] = useState(() => Date.parse(initial.at));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(() => initial.deploys.find((d) => MOVING.includes(d.state))?.id ?? null);
@@ -47,6 +40,7 @@ export function DeploysView({ initial, onChange, onPreview }: { initial: ToolVie
     return () => clearInterval(t);
   }, [refresh, view.inFlight]);
   useEffect(() => {
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
@@ -59,6 +53,8 @@ export function DeploysView({ initial, onChange, onPreview }: { initial: ToolVie
       if (MOVING.includes(newest.state)) setOpen(newest.id);
     }
   }, [newest]);
+
+  const waitingId = newerPreview(view)?.id ?? null;
 
   async function act(key: string, body: Record<string, string>) {
     setBusy(key);
@@ -74,29 +70,37 @@ export function DeploysView({ initial, onChange, onPreview }: { initial: ToolVie
     }
   }
 
-  const live = view.live ? view.deploys.find((d) => d.id === view.live!.deploy) : null;
-
   return (
-    <div className="mt-6">
+    <div className="mt-10">
       {/* ---------------------------------------------------------------- the tool */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-3xl font-semibold tracking-[-0.03em]">{view.name}</h1>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">{view.description}</p>
+          <h1 className="text-3xl font-semibold tracking-[-0.03em]">{view.name} versions</h1>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {view.canShare && <SharePanel view={view} onChanged={refresh} />}
-          {view.live ? (
-            <button type="button" onClick={() => onPreview(view.live!.deploy)} className={buttonClass("primary")}>
-              Visit
-            </button>
-          ) : (
-            <span className={buttonClass("primary", "md", "pointer-events-none opacity-50")}>Visit</span>
-          )}
-        </div>
+        {view.live && (
+          <Confirm
+            label="Instant rollback"
+            confirm={view.rollbackTo ? `Roll back to ${whenOf(view, view.rollbackTo, now)}?` : ""}
+            disabled={!view.rollbackTo || !!busy}
+            busy={busy === "rollback"}
+            title={view.rollbackTo ? "Put the version that was live before this one back" : "Nothing earlier to roll back to"}
+            onConfirm={() => act("rollback", { action: "rollback" })}
+            small
+          />
+        )}
       </div>
 
-      {view.review && <ReviewNote review={view.review} />}
+      <Lifecycle
+        view={view}
+        now={now}
+        busy={busy}
+        onPreview={onPreview}
+        onPublish={(d) => act(`publish:${d}`, { action: "publish", deploy: d })}
+        share={view.canShare ? <SharePanel view={view} onChanged={refresh} size="sm" label="Share…" /> : null}
+      />
+
+      {/* A publish or rollback waiting shows on the line; sharing with everyone has no station, so it says so here. */}
+      {view.review?.kind === "share" && <ReviewNote review={view.review} when={(d) => whenOf(view, d, now)} />}
 
       {error && (
         <p role="alert" className="mt-6 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
@@ -104,57 +108,10 @@ export function DeploysView({ initial, onChange, onPreview }: { initial: ToolVie
         </p>
       )}
 
-      {/* ---------------------------------------------------------------- live */}
-      <section className="mt-8 rounded-xl border bg-card">
-        <div className="flex items-center justify-between gap-4 border-b px-5 py-3">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            {live ? (
-              <span className="relative flex size-2">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-                <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-              </span>
-            ) : (
-              <span className="size-2 rounded-full bg-muted-foreground/40" />
-            )}
-            {live ? "Live version" : "Not published"}
-          </p>
-          {view.live && (
-            <Confirm
-              label="Instant rollback"
-              confirm={view.rollbackTo ? `Roll back to ${view.rollbackTo}?` : ""}
-              disabled={!view.rollbackTo || !!busy}
-              busy={busy === "rollback"}
-              title={view.rollbackTo ? `Put ${view.rollbackTo} back live` : "Nothing earlier to roll back to"}
-              onConfirm={() => act("rollback", { action: "rollback" })}
-              small
-            />
-          )}
-        </div>
-        {live && view.live ? (
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 text-sm sm:grid-cols-4">
-            <Fact label="Deployment">
-              <span className="font-mono text-[13px]">{live.id}</span>
-            </Fact>
-            <Fact label="Status">
-              <span className="flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-emerald-500" />
-                Ready <span className="text-muted-foreground tabular-nums">{took(live, now)}</span>
-              </span>
-            </Fact>
-            <Fact label={view.live.kind === "rollback" ? "Rolled back" : "Published"}>
-              {ago(view.live.at, now)} by {person(view.live.by)}
-            </Fact>
-            <Fact label="What changed">{live.message ?? <span className="text-muted-foreground">—</span>}</Fact>
-          </dl>
-        ) : (
-          <p className="px-5 py-4 text-sm text-muted-foreground">Nobody can open {view.name} yet. Publish a ready deploy below to make it live.</p>
-        )}
-      </section>
-
       {/* ---------------------------------------------------------------- deployments */}
       <section className="mt-10">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-medium">Deployments</h2>
+          <h2 className="font-medium">Versions</h2>
           <p className="text-xs text-muted-foreground">
             {view.inFlight ? (
               <span className="inline-flex items-center gap-1.5">
@@ -162,13 +119,13 @@ export function DeploysView({ initial, onChange, onPreview }: { initial: ToolVie
                 updating live
               </span>
             ) : (
-              `${view.deploys.length} ${view.deploys.length === 1 ? "deploy" : "deploys"}`
+              `${view.deploys.length} ${view.deploys.length === 1 ? "version" : "versions"}`
             )}
           </p>
         </div>
         {view.deploys.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-            No deploys yet. Ask Claude to deploy {view.name}; it shows up here as it builds.
+            No versions yet. Ask Claude to build {view.name}; each version shows up here as it builds.
           </p>
         ) : (
           <ul className="mt-3 divide-y overflow-visible rounded-lg border bg-card">
@@ -183,6 +140,7 @@ export function DeploysView({ initial, onChange, onPreview }: { initial: ToolVie
                 onPublish={() => act(`publish:${d.id}`, { action: "publish", deploy: d.id })}
                 toolId={view.id}
                 hasLive={!!view.live}
+                waiting={d.id === waitingId}
                 onPreview={() => onPreview(d.id)}
               />
             ))}
@@ -190,30 +148,6 @@ export function DeploysView({ initial, onChange, onPreview }: { initial: ToolVie
         )}
       </section>
 
-      {/* ---------------------------------------------------------------- archive */}
-      <section className="mt-10 flex flex-col gap-3 rounded-xl border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-sm font-medium">Archive {view.name}</h2>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            Nobody can open it or change its records until you restore it, from Kuriko&apos;s home page or by asking Claude. Its versions, records and sharing stay as they are.
-          </p>
-        </div>
-        <Confirm
-          label="Archive"
-          confirm={`Archive ${view.name}?`}
-          disabled={!!busy}
-          busy={busy === "archive"}
-          onConfirm={async () => {
-            setBusy("archive");
-            setError(null);
-            const r = await fetch(`/tools/${view.id}/action`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "archive" }) });
-            if (r.ok) return window.location.assign("/");
-            setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work. Try again.");
-            setBusy(null);
-          }}
-          small
-        />
-      </section>
     </div>
   );
 }
@@ -225,11 +159,65 @@ function took(d: DeployRow, now: number) {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.round(s / 3600)}h`;
 }
 
-function Avatar({ email }: { email: string }) {
-  const initials = person(email).split(/[._-]/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+const ROLE_DOT = { Admin: "#ff2e88", Builder: "#2f5bff", Viewer: "#ff8a00" } as const;
+
+function RoleTag({ role }: { role: keyof typeof ROLE_DOT }) {
   return (
-    <span title={email} className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground">
-      {initials || "?"}
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border px-1 py-px text-[10px] font-medium text-muted-foreground">
+      <span aria-hidden className="size-1.5 rounded-full" style={{ background: ROLE_DOT[role] }} />
+      {role}
+    </span>
+  );
+}
+
+/** Who made a version: their picture (or initials), with their profile on hover. */
+function Author({ d }: { d: DeployRow }) {
+  const name = d.byName || person(d.by);
+  const initials = name.split(/[\s._-]+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  const [broken, setBroken] = useState(false);
+  const face = (size: string, text: string) =>
+    d.byImage && !broken ? (
+      // eslint-disable-next-line @next/next/no-img-element -- a small picture from the sign-in provider
+      <img src={d.byImage} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} className={cx(size, "shrink-0 rounded-full object-cover")} />
+    ) : (
+      <span aria-hidden className={cx(size, text, "flex shrink-0 items-center justify-center rounded-full bg-muted font-semibold text-muted-foreground")}>
+        {initials || "?"}
+      </span>
+    );
+  return (
+    <span className="group/author relative flex" tabIndex={0} aria-label={`Made by ${name}`}>
+      {face("size-7", "text-[10px]")}
+      {/* The profile, on hover or focus. */}
+      <span role="tooltip" className="absolute top-full left-0 z-30 hidden pt-2 group-hover/author:block group-focus/author:block">
+        <span className="block w-72 rounded-lg border bg-card p-3.5 shadow-lg">
+          <span className="flex items-center gap-3">
+            {face("size-11", "text-xs")}
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-medium">{name}</span>
+                {d.byProfile && <RoleTag role={d.byProfile.role} />}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">{d.by}</span>
+            </span>
+          </span>
+          {d.byProfile && (
+            <>
+              {d.byProfile.teams.length > 0 && (
+                <span className="mt-3 flex flex-wrap gap-1">
+                  {d.byProfile.teams.map((t) => (
+                    <span key={t} className="rounded-sm border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium">
+                      {t}
+                    </span>
+                  ))}
+                </span>
+              )}
+              <span className="mt-3 block border-t pt-2.5 text-xs text-muted-foreground">
+                {d.byProfile.owner ? "Owns this tool" : "Builds this tool"} · made {d.byProfile.versions} {d.byProfile.versions === 1 ? "version" : "versions"}
+              </span>
+            </>
+          )}
+        </span>
+      </span>
     </span>
   );
 }
@@ -243,6 +231,8 @@ function DeployItem(props: {
   onPublish: () => void;
   toolId: string;
   hasLive: boolean;
+  /** The newest version not yet live: the preview the line above points at. */
+  waiting: boolean;
   onPreview: () => void;
 }) {
   const { d, now, open } = props;
@@ -256,22 +246,22 @@ function DeployItem(props: {
   }, [asking]);
   return (
     <li className={cx("group", open && "bg-muted/30")}>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm md:grid md:grid-cols-[9.5rem_8rem_minmax(0,1fr)_8.5rem_auto] md:gap-x-4">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm md:grid md:grid-cols-[1.75rem_9rem_8rem_minmax(0,1fr)_auto] md:gap-x-4">
+        <Author d={d} />
         {/* which deploy, and what it is now (like Vercel's environment line) */}
         <div className="min-w-0">
-          <button type="button" onClick={props.onToggle} className="font-mono text-[13px] font-medium hover:underline" title="Show build log">
-            {d.id}
+          <button type="button" onClick={props.onToggle} className="font-medium hover:underline" title={`${new Date(d.createdAt).toLocaleString()} · ${d.id} · show build log`} suppressHydrationWarning>
+            {ago(d.createdAt, now)}
           </button>
           {d.state === "ready" && (
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+              {/* The same colours as the line above. */}
               {d.live ? (
-                <>
-                  Live <Badge tone="green" className="px-1.5 py-0 text-[10px]">Current</Badge>
-                </>
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">Live</span>
               ) : d.wasLiveAt ? (
                 "Was live"
               ) : (
-                "Preview"
+                <span className={cx(props.waiting && "font-medium text-orange-600 dark:text-orange-400")}>{props.waiting ? "Preview" : "Older preview"}</span>
               )}
             </p>
           )}
@@ -284,18 +274,22 @@ function DeployItem(props: {
         </div>
         {/* what changed */}
         <div className="w-full min-w-0 md:w-auto">
-          {d.message ? <p className="truncate">{d.message}</p> : !(d.state === "failed" && d.error) && <p className="text-muted-foreground">—</p>}
+          {d.message ? <p className="truncate">{d.message}</p> : !(d.state === "failed" && d.error) && !d.fixes.length && <p className="text-muted-foreground">—</p>}
+          {d.fixes.length > 0 && (
+            <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              Fixes
+              {d.fixes.map((n) => (
+                <a key={n} href={`/tools/${props.toolId}?view=feedback&issue=${n}`} className="rounded-sm bg-muted px-1 font-medium text-foreground hover:underline">
+                  #{n}
+                </a>
+              ))}
+            </p>
+          )}
           {d.state === "failed" && d.error && (
             <button type="button" onClick={props.onToggle} className="block max-w-full truncate text-left text-xs text-red-700 hover:underline dark:text-red-400" title={d.error}>
               {d.error}
             </button>
           )}
-        </div>
-        {/* when, who */}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground md:justify-end">
-          <span className="tabular-nums">{ago(d.createdAt, now)}</span>
-          <span>by</span>
-          <Avatar email={d.by} />
         </div>
         {/* actions, in a menu */}
         <div className="ml-auto flex items-center justify-end">
@@ -312,29 +306,28 @@ function DeployItem(props: {
           ) : props.busy === `publish:${d.id}` ? (
             <span className="px-2 text-xs text-muted-foreground">Working…</span>
           ) : (
+            <span className="flex items-center gap-0.5">
+            {d.previewHref ? (
+              <button type="button" onClick={props.onPreview} aria-label={d.live ? "Open the live version" : "Preview this version"} title={d.live ? "Open" : "Preview"} className={ICON_BUTTON}>
+                <Eye />
+              </button>
+            ) : (
+              <span aria-hidden className="size-8" />
+            )}
             <RowMenu
-              label={`Actions for ${d.id}`}
+              label={`Actions for the version from ${ago(d.createdAt, now)}`}
               items={[
                 canPublish && { label: d.wasLiveAt ? "Roll back to this" : "Publish", icon: d.wasLiveAt ? RotateCcw : ArrowUpCircle, onSelect: () => setAsking(true), disabled: !!props.busy },
-                d.previewHref && { label: d.live ? "Open" : "Preview", icon: Eye, onSelect: props.onPreview },
                 d.previewHref && { label: "Open in a new tab", icon: ExternalLink, href: d.previewHref },
                 { label: open ? "Hide build log" : "Build log", icon: ScrollText, onSelect: props.onToggle },
               ]}
             />
+            </span>
           )}
         </div>
       </div>
       {open && <BuildLog toolId={props.toolId} deploy={d.id} moving={MOVING.includes(d.state)} />}
     </li>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 truncate">{children}</dd>
-    </div>
   );
 }
 
@@ -417,7 +410,7 @@ function BuildLog({ toolId, deploy, moving }: { toolId: string; deploy: string; 
         }}
         className="max-h-96 overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-zinc-200"
       >
-        {log === null ? "Loading…" : log || (moving ? "Waiting for the build to start…" : "No build log for this deploy.")}
+        {log === null ? "Loading…" : log || (moving ? "Waiting for the build to start…" : "No build log for this version.")}
         {moving && log ? <span className="animate-pulse text-zinc-500">{"\n"}▍</span> : null}
       </pre>
     </div>
@@ -452,8 +445,8 @@ function Confirm(props: { label: string; confirm: string; onConfirm: () => void;
 
 
 /** A change for everyone that waits for an admin (security review S7), or one an admin turned down. */
-function ReviewNote({ review }: { review: NonNullable<ToolView["review"]> }) {
-  const what = review.kind === "share" ? "Sharing it with everyone" : review.kind === "rollback" ? `Rolling back to ${review.deploy}` : `Publishing ${review.deploy}`;
+function ReviewNote({ review, when }: { review: NonNullable<ToolView["review"]>; when: (deploy: string) => string }) {
+  const what = review.kind === "share" ? "Sharing it with everyone" : review.kind === "rollback" ? `Rolling back to the version from ${when(review.deploy ?? "")}` : `Publishing the version from ${when(review.deploy ?? "")}`;
   return review.status === "pending" ? (
     <p role="status" className="mt-6 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm">
       {what} waits for a Kuriko admin&apos;s review, since everyone in the company would see it. Nothing changes until they approve.
@@ -464,4 +457,10 @@ function ReviewNote({ review }: { review: NonNullable<ToolView["review"]> }) {
       {review.note ? <>: &ldquo;{review.note}&rdquo;</> : "."}
     </p>
   );
+}
+
+/** A deploy named the way people say it: when it was made. */
+function whenOf(view: ToolView, deploy: string, now: number) {
+  const d = view.deploys.find((x) => x.id === deploy);
+  return d ? ago(d.createdAt, now) : deploy;
 }

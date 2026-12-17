@@ -5,6 +5,7 @@
 // (through /tools/<id>/action), which checks them and records them in the audit log, the same as
 // share_tool from Claude.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { ToolView } from "@/lib/tool-page.ts";
 import { Lock, X, buttonClass, cx } from "@/components/ui.tsx";
 
@@ -47,7 +48,7 @@ const EveryoneGlyph = () => (
   </svg>
 );
 
-function summary(s: ToolView["sharing"]) {
+export function shareSummary(s: ToolView["sharing"]) {
   if (s.everyone !== "off") return "Everyone";
   const n = s.people.length + s.teams.length;
   return n === 0 ? "Only me" : `${n} ${n === 1 ? "team or person" : "teams and people"}`;
@@ -64,12 +65,12 @@ function RoleSelect({ value, onChange, disabled, label }: { value: Role; onChang
     >
       <option value="viewer">{ROLE_LABEL.viewer}</option>
       <option value="editor">{ROLE_LABEL.editor}</option>
-      <option value="builder" title="Can also change the tool: its code, deploys and publishing. Needs Kuriko's Builder role.">{ROLE_LABEL.builder}</option>
+      <option value="builder" title="Can also change the tool: its code, versions and publishing. Needs Kuriko's Builder role.">{ROLE_LABEL.builder}</option>
     </select>
   );
 }
 
-export function SharePanel({ view, onChanged }: { view: ToolView; onChanged: () => Promise<void> }) {
+export function SharePanel({ view, onChanged, size = "md", label }: { view: ToolView; onChanged: () => Promise<void>; size?: "sm" | "md"; label?: string }) {
   const s = view.sharing;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,11 +102,13 @@ export function SharePanel({ view, onChanged }: { view: ToolView; onChanged: () 
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={buttonClass("outline")}>
+      <button type="button" data-dismiss-card onClick={() => setOpen(true)} className={buttonClass("outline", size)}>
         {s.everyone === "off" && s.people.length + s.teams.length === 0 && <Lock className="size-3.5" />}
-        Share · {summary(s)}
+        {label ?? `Share · ${shareSummary(s)}`}
       </button>
-      {open && (
+      {/* On the page itself, not inside whatever holds the button (a hover card would trap it). */}
+      {open &&
+        createPortal(
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 px-4 py-[10vh]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label={`Share ${view.name}`} className="w-full max-w-lg rounded-xl border bg-background p-5 shadow-lg">
             <div className="flex items-center justify-between gap-3">
@@ -170,8 +173,9 @@ export function SharePanel({ view, onChanged }: { view: ToolView; onChanged: () 
               Viewers read what the tool keeps; editors also add and change it. Whoever you share with, they only open it if their access covers every data source it reads.
             </p>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </>
   );
 }

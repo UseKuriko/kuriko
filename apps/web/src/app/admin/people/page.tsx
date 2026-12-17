@@ -48,7 +48,7 @@ export default async function AdminPeople({ searchParams }: { searchParams: Sear
                 {r.idpGroups.length ? (
                   <ul className="flex max-w-xs flex-wrap gap-1">
                     {r.idpGroups.map((g) => (
-                      <li key={g} className="rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                      <li key={g} className="rounded-sm border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
                         {g}
                       </li>
                     ))}

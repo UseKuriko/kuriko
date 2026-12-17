@@ -69,7 +69,7 @@ export default async function AdminAccess({ searchParams }: { searchParams: Sear
               <ul className="mt-1.5 flex flex-wrap gap-1">
                 {person.idpGroups.length ? (
                   person.idpGroups.map((g) => (
-                    <li key={g} className="rounded-full border px-2 py-0.5 font-mono text-[11px]">
+                    <li key={g} className="rounded-sm border px-2 py-0.5 font-mono text-[11px]">
                       {g}
                     </li>
                   ))

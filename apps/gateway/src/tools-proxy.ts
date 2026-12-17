@@ -283,7 +283,7 @@ export function createToolsProxy(o: ToolsProxyOptions) {
       invoke: await o.cloud.runtime.invokeHeaders({ method: req.method ?? "GET", url: upstreamUrl(target, url).href }),
       // Inside Kuriko's page the shell already says it's a preview.
       navigation: navigation && req.headers["sec-fetch-dest"] !== "iframe",
-      manageUrl: `${o.webUrl}/tools/${toolId}?view=deployments`,
+      manageUrl: `${o.webUrl}/tools/${toolId}?view=versions`,
     });
   };
 
@@ -461,7 +461,7 @@ export function withPreviewBar(html: string, f: Pick<Forward, "preview" | "prefi
     `<span style="all:initial;width:8px;height:8px;border-radius:50%;background:#ff8a00"></span>` +
     `<span style="all:initial;color:#fafafa;font:inherit">Preview <span style="all:initial;color:#a1a1aa;font:12px ui-monospace,monospace">${escape(f.preview ?? "")}</span></span>` +
     `<a href="${escape(f.prefix)}/?kuriko-preview=off" style="all:initial;cursor:pointer;color:#fafafa;font:inherit;padding:6px 10px;border-radius:999px;background:#3f3f46">View live</a>` +
-    `<a href="${escape(f.manageUrl)}" style="all:initial;cursor:pointer;color:#18181b;font:inherit;padding:6px 10px;border-radius:999px;background:#fafafa">Deploys</a></div>`;
+    `<a href="${escape(f.manageUrl)}" style="all:initial;cursor:pointer;color:#18181b;font:inherit;padding:6px 10px;border-radius:999px;background:#fafafa">Versions</a></div>`;
   const i = html.toLowerCase().lastIndexOf("</body>");
   return i === -1 ? html + bar : html.slice(0, i) + bar + html.slice(i);
 }

@@ -26,7 +26,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Se
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Signed in, last 30 days" value={counts.signedIn30d.toLocaleString()} note={`of ${counts.people.toLocaleString()} who have ever signed in`} />
         <Stat label="Tools" value={counts.tools.toLocaleString()} note={`${counts.live} live · ${counts.shared} shared with everyone`} />
-        <Stat label="Deploys, last 30 days" value={counts.deploys30d.toLocaleString()} />
+        <Stat label="Versions, last 30 days" value={counts.deploys30d.toLocaleString()} />
         <Stat label="Data requests, 14 days" value={total.toLocaleString()} note={`${masked.toLocaleString()} masked · ${refused.toLocaleString()} refused`} />
       </div>
 

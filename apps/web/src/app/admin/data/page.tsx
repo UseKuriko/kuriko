@@ -53,7 +53,7 @@ export default async function AdminData({ searchParams }: { searchParams: Search
                     {groups.length ? (
                       <ul className="flex max-w-xs flex-wrap gap-1">
                         {groups.map((g) => (
-                          <li key={g} className="rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                          <li key={g} className="rounded-sm border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
                             {g}
                           </li>
                         ))}

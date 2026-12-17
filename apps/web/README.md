@@ -24,7 +24,7 @@ Sign-in only checks the groups policy.yaml names, so teams that tools are shared
 
 ## Sharing a tool
 
-The tool page's **Share** panel (`src/app/tools/[id]/share-panel.tsx`) shares a tool with people, teams and everyone, as viewers or editors, and with people and teams as builders. Builders see the tool's deployments, but not the Share panel. Changes go to the gateway (`/api/tools/<id>/sharing`), which checks them, applies them and records them in the audit log, as `share_tool` does from Claude. The picker suggests people who have signed in and the groups their sign-ins reported. Any other team can be typed in, as the IdP names it.
+The tool page's **Share** panel (`src/app/tools/[id]/share-panel.tsx`) shares a tool with people, teams and everyone, as viewers or editors, and with people and teams as builders. Builders see the tool's versions, but not the Share panel. Changes go to the gateway (`/api/tools/<id>/sharing`), which checks them, applies them and records them in the audit log, as `share_tool` does from Claude. The picker suggests people who have signed in and the groups their sign-ins reported. Any other team can be typed in, as the IdP names it.
 
 ## Archiving a tool
 

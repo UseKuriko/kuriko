@@ -16,8 +16,8 @@
 import type { CloudAdapter } from "@kuriko/adapter-core";
 import { canAdminister, canBuildTool, canManage, canSee, canView, type EveryoneRole, type Principal, type ShareRole, type ToolShare } from "@kuriko/access";
 import {
-  decideReview, deploymentForRevision, exportRecords, getDeployment, getReview, getTool, reviewsRequired, latestReadyDeployment, listPublications,
-  recordAudit, recordPublication, reopenReview, requestReview, setToolShare, setToolStatus, setToolVisibility, shareLiveWithEveryone, wasLiveForOrg,
+  closeFixed, decideReview, deploymentForRevision, exportRecords, getDeployment, getReview, getTool, reviewsRequired, latestReadyDeployment, listPublications,
+  recordAudit, recordPublication, reopenReview, requestReview, setToolDetails, setToolShare, setToolStatus, setToolVisibility, shareLiveWithEveryone, wasLiveForOrg, withdrawShareReview,
   type Deployment, type PublishReview, type Sql, type Tool, type ToolRecord,
 } from "@kuriko/db";
 
@@ -66,6 +66,9 @@ async function promote(sql: Sql, cloud: CloudAdapter, by: string, tool: Tool, d:
   const status = await cloud.runtime.promote(tool.id, d.revisionId);
   await recordPublication(sql, { toolId: tool.id, deploymentId: d.id, revisionId: d.revisionId, kind, byEmail: by, audience: tool.visibility }, status.url);
   await recordAudit(sql, { actor: by, action: kind === "publish" ? "publish_tool" : "rollback_tool", target: tool.id, result: "allowed", detail: `${d.id} → ${d.revisionId}${why ? `; ${why}` : ""}` });
+  // Requests and reports this version says it fixes are done now that people have it.
+  const closed = await closeFixed(sql, tool.id, d.id, by);
+  if (closed.length) await recordAudit(sql, { actor: by, action: "close_fixed", target: tool.id, result: "allowed", detail: `${d.id}: ${closed.map((n) => `#${n}`).join(" ")}` });
 }
 
 async function askForReview(sql: Sql, p: Principal, tool: Tool, kind: PublishReview["kind"], deploymentId: string | null) {
@@ -97,8 +100,22 @@ export async function setVisibility(sql: Sql, p: Principal, tool: Tool, visibili
   if (visibility === "org" && tool.visibility !== "org" && tool.liveRevision && !canAdminister(p) && (await reviewsRequired(sql)))
     return askForReview(sql, p, tool, "share", (await deploymentForRevision(sql, tool.id, tool.liveRevision))?.id ?? null);
   await setToolVisibility(sql, tool.id, visibility);
+  if (visibility === "private" && (await withdrawShareReview(sql, tool.id)))
+    await recordAudit(sql, { actor: p.email, action: "review_withdrawn", target: tool.id, result: "allowed", detail: "share" });
   await recordAudit(sql, { actor: p.email, action: "set_visibility", target: tool.id, result: "allowed", detail: visibility === "org" ? `org; everyone ${tool.everyoneRole}` : visibility });
   return { done: visibility };
+}
+
+/** Names and describes a tool (its owner or an admin: callers get it from manageableTool). A string says what's wrong. */
+export async function setDetails(sql: Sql, p: Principal, tool: Tool, body: Record<string, unknown>): Promise<{ name: string; description: string } | string> {
+  const name = typeof body.name === "string" ? body.name.trim() : tool.name;
+  const description = typeof body.description === "string" ? body.description.trim() : tool.description;
+  if (!name || name.length > 100) return "name is 1 to 100 characters";
+  if (!description || description.length > 2000) return "description is 1 to 2000 characters";
+  await setToolDetails(sql, tool.id, { name, description });
+  const changed = [name !== tool.name && "name", description !== tool.description && "description"].filter(Boolean).join(", ");
+  await recordAudit(sql, { actor: p.email, action: "set_details", target: tool.id, result: "allowed", detail: changed || "unchanged" });
+  return { name, description };
 }
 
 /** A change to who a tool is shared with. Everyone off makes it private to its owner and the people and teams it lists. */
@@ -163,6 +180,8 @@ export async function share(sql: Sql, p: Principal, tool: Tool, c: SharingChange
       await setToolVisibility(sql, tool.id, "private");
       await recordAudit(sql, { actor: p.email, action: "set_visibility", target: tool.id, result: "allowed", detail: "private" });
     }
+    // Asked to share with everyone, then changed their mind: the request no longer stands.
+    if (await withdrawShareReview(sql, tool.id)) await recordAudit(sql, { actor: p.email, action: "review_withdrawn", target: tool.id, result: "allowed", detail: "share" });
   } else if (c.everyone) {
     if (tool.visibility === "org") {
       if (tool.everyoneRole !== c.everyone) {

@@ -242,7 +242,7 @@ export function Chip({ active, onClick, label, count, title }: { active: boolean
       aria-selected={active}
       title={title}
       onClick={onClick}
-      className={cx("flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors", active ? "border-foreground/20 bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+      className={cx("flex h-7 items-center gap-1.5 rounded-sm border px-2.5 text-xs transition-colors", active ? "border-foreground/20 bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
     >
       {label} <span className={cx("tabular-nums", active ? "text-background/70" : "text-muted-foreground/70")}>{count}</span>
     </button>

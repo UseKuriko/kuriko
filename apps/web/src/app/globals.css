@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* Kuriko's look, shared with the marketing site (UseKuriko/kuriko-site): neutral surfaces, Geist,
-   the three brand shapes, and a hand-drawn accent (Rock Salt, scribbles) used sparingly.
+/* Kuriko's look, shared with the marketing site (UseKuriko/kuriko-site): neutral surfaces, Hanken Grotesk,
+   tight corners, the three brand shapes, and a hand-drawn accent (Rock Salt, scribbles) used sparingly.
    Dark mode follows the system setting. */
 
 @theme inline {
@@ -22,7 +22,7 @@
   --color-brand-circle: #ff2e88;
   --color-brand-triangle: #ff8a00;
   --color-brand-square: #2f5bff;
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-text);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-playful);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -45,7 +45,8 @@
   --border: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --radius: 0.625rem;
+  /* Tighter than shadcn's 0.625rem: the stock rounding is what makes a page look generated. */
+  --radius: 0.375rem;
   /* Analytics: people coming back, and people there for the first time (validated for colour blindness, light and dark). */
   --chart-returning: #5e6ad2;
   --chart-first: #d9732a;
@@ -56,13 +57,15 @@
   :root {
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    /* Surfaces sit just above the page, not shadcn's lighter greys: panels read by their borders. */
+    --card: oklch(0.168 0 0);
     --card-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.269 0 0);
+    /* Not white: a white button on near-black looks larger and louder than the ones beside it. */
+    --primary: oklch(0.87 0 0);
+    --primary-foreground: oklch(0.18 0 0);
+    --muted: oklch(0.215 0 0);
     --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
+    --accent: oklch(0.215 0 0);
     --border: oklch(1 0 0 / 10%);
     --ring: oklch(0.556 0 0);
     --destructive: oklch(0.704 0.191 22.216);
@@ -213,4 +216,19 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .kuriko-live::after, .kuriko-rise { animation: none; }
+}
+
+/* A tool's line on its Versions page: light running along the stretches it has got to. */
+@keyframes kuriko-flow {
+  from { background-position: -40% 0; }
+  to { background-position: 140% 0; }
+}
+.kuriko-flow {
+  background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent);
+  background-size: 25% 100%;
+  background-repeat: no-repeat;
+  animation: kuriko-flow 3.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kuriko-flow { animation: none; opacity: 0; }
 }

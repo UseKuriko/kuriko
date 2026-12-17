@@ -1,9 +1,9 @@
-// A tool's feature requests or bug reports (GET ?kind=feature|bug), and opening a new one (POST).
+// A tool's feature requests and bug reports (GET ?kind=feature|bug|all), and opening a new one (POST).
 // Anyone who can see the tool may do both, as themselves: who it is comes from their session only.
 import { checkIssue, kindLabel } from "@kuriko/access";
 import { openIssue } from "@kuriko/db/client";
 import { env } from "@/lib/env.ts";
-import { isKind, issueList, issueTool } from "@/lib/issues.ts";
+import { isFilter, isKind, issueList, issueTool } from "@/lib/issues.ts";
 import { currentUser, db } from "@/lib/principal.ts";
 
 const NO_STORE = { "cache-control": "no-store" };
@@ -12,7 +12,7 @@ export async function GET(request: Request, ctx: RouteContext<"/tools/[id]/issue
   const me = await currentUser();
   if (!me) return Response.json({ error: "signed out" }, { status: 401 });
   const kind = new URL(request.url).searchParams.get("kind");
-  if (!isKind(kind)) return Response.json({ error: "kind is feature or bug" }, { status: 400 });
+  if (!isFilter(kind)) return Response.json({ error: "kind is feature, bug or all" }, { status: 400 });
   const tool = await issueTool(me.principal, (await ctx.params).id);
   if (!tool) return Response.json({ error: "not found" }, { status: 404 });
   return Response.json(await issueList(me.principal, tool, kind), { headers: NO_STORE });

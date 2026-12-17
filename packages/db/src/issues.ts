@@ -26,6 +26,8 @@ export interface IssueEvent {
   author: string;
   body: string | null;
   at: Date;
+  /** A closing that came from publishing a version that fixes it: that deploy. */
+  deploymentId: string | null;
 }
 
 export interface Issue extends IssueSummary {
@@ -57,7 +59,7 @@ export async function getIssue(sql: Sql, toolId: string, number: number, email: 
     select ${SUMMARY(sql, email)}, i.body from tool_issues i where i.tool_id = ${toolId} and i.number = ${number}`;
   if (!i) return null;
   const events = await sql<IssueEvent[]>`
-    select id::int, kind, author, body, at from tool_issue_events
+    select id::int, kind, author, body, at, deployment_id as "deploymentId" from tool_issue_events
     where tool_id = ${toolId} and number = ${number} order by id`;
   return { ...i, events: [...events] };
 }
@@ -120,3 +122,78 @@ export async function unreadIssues(sql: Sql, toolId: string, email: string): Pro
     group by i.kind`;
   return { feature: rows.find((r) => r.kind === "feature")?.n ?? 0, bug: rows.find((r) => r.kind === "bug")?.n ?? 0 };
 }
+
+// ---------------------------------------------------------------- fixes (migrations/0031)
+
+/** Of these numbers, the ones that are open issues on this tool. */
+export async function openIssueNumbers(sql: Sql, toolId: string, numbers: readonly number[]): Promise<number[]> {
+  if (!numbers.length) return [];
+  const rows = await sql<{ number: number }[]>`select number from tool_issues where tool_id = ${toolId} and open and number = any(${numbers as number[]}) order by number`;
+  return rows.map((r) => r.number);
+}
+
+/** Records that a deploy addresses these issues of its tool. */
+export async function recordFixes(sql: Sql, toolId: string, deploymentId: string, numbers: readonly number[]) {
+  if (!numbers.length) return;
+  await sql`
+    insert into deployment_fixes (deployment_id, tool_id, number)
+    select ${deploymentId}, ${toolId}, n from unnest(${numbers as number[]}::int[]) as n
+    on conflict do nothing`;
+}
+
+/** Each of a tool's deploys that says it fixes something, with the numbers. */
+export async function fixesByDeploy(sql: Sql, toolId: string): Promise<Map<string, number[]>> {
+  const rows = await sql<{ deploymentId: string; numbers: number[] }[]>`
+    select deployment_id as "deploymentId", array_agg(number order by number) as numbers
+    from deployment_fixes where tool_id = ${toolId} group by deployment_id`;
+  return new Map(rows.map((r) => [r.deploymentId, r.numbers]));
+}
+
+/** The deploys that say they fix one issue, newest first. */
+export async function fixesFor(sql: Sql, toolId: string, number: number): Promise<{ deploymentId: string; createdAt: Date; by: string; ready: boolean; revisionId: string | null }[]> {
+  return [
+    ...(await sql<{ deploymentId: string; createdAt: Date; by: string; ready: boolean; revisionId: string | null }[]>`
+      select d.id as "deploymentId", d.created_at as "createdAt", d.created_by as by, d.state = 'ready' as ready, d.revision_id as "revisionId"
+      from deployment_fixes f join deployments d on d.id = f.deployment_id
+      where f.tool_id = ${toolId} and f.number = ${number} order by d.created_at desc`),
+  ];
+}
+
+/**
+ * Closes the open issues a deploy says it fixes, now that it's live: each gets a closed event by
+ * whoever made it live, naming the deploy. Returns the numbers it closed.
+ */
+export async function closeFixed(sql: Sql, toolId: string, deploymentId: string, by: string): Promise<number[]> {
+  return sql.begin(async (tx) => {
+    const closed = await tx<{ number: number }[]>`
+      update tool_issues i set open = false, updated_at = now(), updated_by = ${by}
+      from deployment_fixes f
+      where f.deployment_id = ${deploymentId} and i.tool_id = f.tool_id and i.number = f.number and i.tool_id = ${toolId} and i.open
+      returning i.number`;
+    for (const { number } of closed)
+      await tx`insert into tool_issue_events (tool_id, number, kind, author, deployment_id) values (${toolId}, ${number}, 'closed', ${by}, ${deploymentId})`;
+    return closed.map((r) => r.number).sort((a, b) => a - b);
+  }) as Promise<number[]>;
+}
+
+/**
+ * For the home page: each of these tools whose newest ready version is newer than what's live (or
+ * that has never been live), with what it says it fixes.
+ */
+export async function waitingPreviews(sql: Sql, toolIds: readonly string[]): Promise<{ toolId: string; deploymentId: string; createdAt: Date; by: string; message: string | null; fixes: number }[]> {
+  if (!toolIds.length) return [];
+  return [
+    ...(await sql<{ toolId: string; deploymentId: string; createdAt: Date; by: string; message: string | null; fixes: number }[]>`
+      select n.tool_id as "toolId", n.id as "deploymentId", n.created_at as "createdAt", n.created_by as by, n.message,
+        (select count(*) from deployment_fixes f join tool_issues i on i.tool_id = f.tool_id and i.number = f.number where f.deployment_id = n.id and i.open)::int as fixes
+      from tools t
+      join lateral (
+        select d.* from deployments d where d.tool_id = t.id and d.state = 'ready' order by d.created_at desc limit 1
+      ) n on true
+      left join deployments l on l.tool_id = t.id and l.revision_id = t.live_revision
+      where t.id = any(${toolIds as string[]}) and t.status = 'active'
+        and (n.revision_id is distinct from t.live_revision) and (l.id is null or n.created_at > l.created_at)
+      order by n.created_at desc`),
+  ];
+}
+

@@ -101,7 +101,7 @@ export default async function AdminTools({ searchParams }: { searchParams: Searc
                   by {t.removedBy}
                 </td>
                 <td className="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground">
-                  {plural(t.records, "record")}, {plural(t.deploys, "deploy")}
+                  {plural(t.records, "record")}, {plural(t.deploys, "version")}
                 </td>
               </tr>
             ))}

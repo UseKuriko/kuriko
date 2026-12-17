@@ -13,7 +13,7 @@ import { canSee, resolvePrincipal, type Principal } from "@kuriko/access";
 import { deploymentByBuild, deploymentBySource, getDeployment, getTool, loadPolicy, recordAudit, withDirectoryTeams, type Deployment, type PublishReview, type Sql } from "@kuriko/db";
 import type { VerifyAccessToken } from "./auth.ts";
 import { advance } from "./deploys.ts";
-import { LifecycleError, NotYoursError, WAITING, archive, buildableTool, decide, exportTool, manageableTool, publish, readSharingChange, restore, rollback, setVisibility, share } from "./lifecycle.ts";
+import { LifecycleError, NotYoursError, WAITING, archive, buildableTool, decide, exportTool, manageableTool, publish, readSharingChange, restore, rollback, setDetails, setVisibility, share } from "./lifecycle.ts";
 import { toolOrigin } from "./origins.ts";
 
 export interface ApiOptions {
@@ -26,7 +26,7 @@ export interface ApiOptions {
   log: (msg: string) => void;
 }
 
-const ROUTE = /^\/api\/tools\/([a-z][a-z0-9-]{0,39})\/(origin|publish|rollback|visibility|sharing|archive|restore|export|deploys\/(d-[0-9a-f]{10})(\/log)?|reviews\/r-[0-9a-f]{10})$/;
+const ROUTE = /^\/api\/tools\/([a-z][a-z0-9-]{0,39})\/(origin|publish|rollback|visibility|sharing|details|archive|restore|export|deploys\/(d-[0-9a-f]{10})(\/log)?|reviews\/r-[0-9a-f]{10})$/;
 const MAX_BODY = 16 * 1024;
 
 const json = (res: ServerResponse, status: number, body: unknown) =>
@@ -120,6 +120,10 @@ export function createApi(o: ApiOptions) {
         if (typeof change === "string") return json(res, 400, { error: change });
         const r = await share(o.sql, p, tool, change);
         return json(res, r.review ? 202 : 200, { sharing: r.sharing, ...(r.review && { review: r.review.id, waiting: WAITING }) });
+      }
+      if (action === "details") {
+        const r = await setDetails(o.sql, p, tool, body);
+        return typeof r === "string" ? json(res, 400, { error: r }) : json(res, 200, r);
       }
       if (body.visibility !== "private" && body.visibility !== "org") return json(res, 400, { error: "visibility is private or org" });
       const r = await setVisibility(o.sql, p, tool, body.visibility);

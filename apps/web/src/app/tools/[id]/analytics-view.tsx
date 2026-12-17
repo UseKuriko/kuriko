@@ -516,7 +516,7 @@ function PersonItem({ p, now }: { p: PersonRow; now: number }) {
         </div>
       </div>
       <span className="justify-self-end sm:justify-self-start">
-        <span title={STATUS_HINT[p.status]} className={cx("inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_STYLE[p.status])}>{STATUS_LABEL[p.status]}</span>
+        <span title={STATUS_HINT[p.status]} className={cx("inline-flex rounded-sm px-2 py-0.5 text-[11px] font-medium", STATUS_STYLE[p.status])}>{STATUS_LABEL[p.status]}</span>
       </span>
       <Strip strip={p.strip} className="hidden sm:flex" />
       <span className="hidden text-right text-xs text-muted-foreground sm:block">

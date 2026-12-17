@@ -35,6 +35,13 @@ export const GATEWAY_ROLE: RoleSpec = {
     team_members: ["select"],
     deployments: ["select", "insert", "update"],
     publications: ["select", "insert"],
+    // Feature requests and bug reports (migrations/0013, 0031): Claude reads them as the person
+    // (read_requests), a deploy says which it fixes, and publishing that version closes them.
+    tool_issues: ["select", "update"],
+    tool_issue_events: ["select", "insert"],
+    tool_issue_votes: ["select"],
+    tool_issue_reads: ["select"],
+    deployment_fixes: ["select", "insert"],
     tool_records: ["select", "insert", "update", "delete"],
     // What Claude's changes to records replaced, to take a batch back (migrations/0023).
     tool_record_changes: ["select", "insert", "update"],
@@ -107,6 +114,8 @@ export const WEB_ROLE: RoleSpec = {
     tool_issue_events: ["select", "insert"],
     tool_issue_reads: ["select", "insert", "update"],
     tool_issue_votes: ["select", "insert", "delete"],
+    // A request's page says which version fixes it; the gateway records that.
+    deployment_fixes: ["select"],
   },
   // "Your data access" shows who someone is connected as; the token itself stays the gateway's.
   columns: {

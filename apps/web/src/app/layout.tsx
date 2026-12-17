@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Rock_Salt } from "next/font/google";
+import { Geist_Mono, Hanken_Grotesk, Rock_Salt } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
 // Fonts are downloaded at build time and served from this app, so pages never call out to Google.
-const sans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const sans = Hanken_Grotesk({ variable: "--font-text", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 const playful = Rock_Salt({ weight: "400", variable: "--font-playful", subsets: ["latin"] });
 

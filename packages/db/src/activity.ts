@@ -150,3 +150,23 @@ export async function hereAnywhere(sql: Sql, seconds = 90): Promise<number> {
     where day >= (now() - make_interval(secs => ${seconds}))::date and last_at > now() - make_interval(secs => ${seconds})`;
   return r!.n;
 }
+
+// ---------------------------------------------------------------- the home page
+
+export interface HomeUsage {
+  /** How many people used it in the last 30 days (a count, never who). */
+  people: number;
+  /** When this person last had it open, as an instant. */
+  mine: Date | null;
+}
+
+/** For the home page's list, so it can sort by use: each tool's people lately, and this person's last open. */
+export async function homeUsage(sql: Sql, email: string, toolIds: readonly string[]): Promise<Map<string, HomeUsage>> {
+  if (!toolIds.length) return new Map();
+  const rows = await sql<{ toolId: string; people: number; mine: Date | null }[]>`
+    select tool_id as "toolId",
+      count(distinct email) filter (where day >= current_date - 29 and opens + actions + minutes > 0)::int as people,
+      max(last_at) filter (where email = ${email.toLowerCase()}) as mine
+    from tool_activity where tool_id = any(${toolIds as string[]}) group by tool_id`;
+  return new Map(rows.map((r) => [r.toolId, { people: r.people, mine: r.mine }]));
+}

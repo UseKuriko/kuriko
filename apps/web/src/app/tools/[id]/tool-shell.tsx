@@ -3,24 +3,24 @@
 import { useEffect, useState, type ComponentType } from "react";
 import Link from "next/link";
 import type { ToolBasics, ToolView } from "@/lib/tool-page.ts";
-import { AppSquare, ArrowLeft, BarChart, Bug, ExternalLink, Lightbulb, PanelLeft, Rocket, ShieldCheck, buttonClass, cx } from "@/components/ui.tsx";
+import { AppSquare, ArrowLeft, BarChart, ExternalLink, MessageSquare, PanelLeft, Rocket, Settings, buttonClass, cx } from "@/components/ui.tsx";
 import type { IssueKind } from "@kuriko/access";
 import { DeploysView } from "./deploys-view.tsx";
 import { IssuesView, type IssueAt } from "./issues-view.tsx";
 import { AnalyticsView } from "./analytics-view.tsx";
+import { GeneralView } from "./general-view.tsx";
+import { newerPreview } from "./lifecycle.tsx";
 import type { UsageView } from "@/lib/usage.ts";
 
-export type View = "app" | "deployments" | "requests" | "bugs" | "analytics";
+export type View = "app" | "general" | "versions" | "feedback" | "analytics";
 
-/** The issue kind each issues view shows. */
-const KIND = { requests: "feature", bugs: "bug" } as const satisfies Partial<Record<View, IssueKind>>;
-const isIssues = (v: View): v is keyof typeof KIND => v === "requests" || v === "bugs";
+const isIssues = (v: View) => v === "feedback";
 
-const ITEMS: { id: View; label: string; icon: ComponentType<{ className?: string }>; manage?: boolean; analytics?: boolean }[] = [
+const ITEMS: { id: View; label: string; icon: ComponentType<{ className?: string }>; manage?: boolean; own?: boolean; analytics?: boolean }[] = [
   { id: "app", label: "App", icon: AppSquare },
-  { id: "deployments", label: "Deployments", icon: Rocket, manage: true },
-  { id: "requests", label: "Feature requests", icon: Lightbulb },
-  { id: "bugs", label: "Bug reports", icon: Bug },
+  { id: "general", label: "General", icon: Settings, own: true },
+  { id: "versions", label: "Versions", icon: Rocket, manage: true },
+  { id: "feedback", label: "Feedback", icon: MessageSquare },
   { id: "analytics", label: "Analytics", icon: BarChart, analytics: true },
 ];
 
@@ -75,7 +75,9 @@ export function ToolShell(props: {
       ? "bg-red-500 ring-red-500/20"
       : "bg-emerald-500 ring-emerald-500/20";
 
-  const items = ITEMS.filter((i) => (!i.manage || basics.manage) && (!i.analytics || props.analytics));
+  const items = ITEMS.filter((i) => (!i.manage || basics.manage) && (!i.own || !!deploys?.canShare) && (!i.analytics || props.analytics));
+  // A preview newer than what's live, for whoever can publish it.
+  const waiting = deploys ? newerPreview(deploys) : null;
 
   return (
     <div className="flex min-h-screen">
@@ -88,7 +90,7 @@ export function ToolShell(props: {
         {!collapsed && <p className="mb-2 truncate px-2.5 text-sm font-semibold">{basics.name}</p>}
         {items.map(({ id, label, icon: Icon }) => {
           const active = view === id;
-          const count = id === "requests" ? unread?.feature : id === "bugs" ? unread?.bug : undefined;
+          const count = id === "feedback" && unread ? unread.feature + unread.bug : undefined;
           return (
             <button
               key={id}
@@ -111,7 +113,7 @@ export function ToolShell(props: {
                   className={cx("size-2 shrink-0 rounded-full bg-sky-500 ring-4 ring-sky-500/20", collapsed ? "absolute top-2 right-2" : "ml-auto")}
                 />
               )}
-              {id === "deployments" && deploys && (
+              {id === "versions" && deploys && (
                 <span className={cx("size-2 shrink-0 rounded-full ring-4", health, collapsed ? "absolute top-2 right-2" : "ml-auto")} aria-hidden />
               )}
             </button>
@@ -142,17 +144,27 @@ export function ToolShell(props: {
         </nav>
 
         {view === "app" ? (
-          <AppView basics={basics} preview={preview} live={live} onBackToLive={() => setPreview(null)} onDeployments={() => setView("deployments")} />
+          <AppView
+            basics={basics}
+            preview={preview}
+            live={live}
+            waiting={waiting && waiting.id !== preview ? waiting.id : null}
+            onPreview={setPreview}
+            onBackToLive={() => setPreview(null)}
+            onDeployments={() => setView("versions")}
+          />
+        ) : view === "general" && deploys ? (
+          <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-8">
+            <GeneralView view={deploys} onChange={setDeploys} />
+          </div>
         ) : view === "analytics" ? (
           <AnalyticsView toolId={basics.id} toolName={basics.name} initial={props.usage} />
         ) : isIssues(view) ? (
           <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-8">
             <IssuesView
-              key={view}
               toolId={basics.id}
               owner={basics.owner}
               viewerName={props.viewerName}
-              kind={KIND[view]}
               at={at}
               onNavigate={setAt}
               onUnread={setUnread}
@@ -160,13 +172,6 @@ export function ToolShell(props: {
           </div>
         ) : (
           <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-8">
-            <header className="flex flex-wrap items-center justify-between gap-3 pt-8">
-              <p className="text-sm text-muted-foreground">{basics.name} · Deployments</p>
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <ShieldCheck className="size-3.5 text-emerald-500" />
-                Signed in as {props.viewer}
-              </p>
-            </header>
             {deploys && (
               <DeploysView
                 initial={deploys}
@@ -184,7 +189,16 @@ export function ToolShell(props: {
   );
 }
 
-function AppView(props: { basics: ToolBasics; preview: string | null; live: string | null; onBackToLive: () => void; onDeployments: () => void }) {
+function AppView(props: {
+  basics: ToolBasics;
+  preview: string | null;
+  live: string | null;
+  /** A preview newer than what's live, waiting to be looked at. */
+  waiting: string | null;
+  onPreview: (deploy: string) => void;
+  onBackToLive: () => void;
+  onDeployments: () => void;
+}) {
   const { basics, preview } = props;
   if (!basics.published && !preview) {
     return (
@@ -192,11 +206,11 @@ function AppView(props: { basics: ToolBasics; preview: string | null; live: stri
         <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">Not published</p>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight">{basics.name} isn&apos;t live yet</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
-          {basics.manage ? "Nobody can open it until you publish a deploy." : `${basics.owner} hasn't published it yet.`}
+          {basics.manage ? "Nobody can open it until you publish a version." : `${basics.owner} hasn't published it yet.`}
         </p>
         {basics.manage && (
           <button type="button" onClick={props.onDeployments} className={buttonClass("primary", "md", "mt-6")}>
-            See deployments
+            See versions
           </button>
         )}
       </div>
@@ -209,19 +223,25 @@ function AppView(props: { basics: ToolBasics; preview: string | null; live: stri
         {preview ? (
           <span className="flex min-w-0 items-center gap-2">
             <span className="size-2 shrink-0 rounded-full bg-orange-500" />
-            <span className="truncate">
-              Preview <span className="font-mono text-xs text-muted-foreground">{preview}</span>
-            </span>
-            <button type="button" onClick={props.onBackToLive} className="ml-2 shrink-0 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-              Back to live
+            <span className="truncate">Preview: not what people see yet</span>
+            <button type="button" onClick={props.onDeployments} className="ml-2 shrink-0 font-medium underline-offset-4 hover:underline">
+              Publish it…
             </button>
+            {props.live && (
+              <button type="button" onClick={props.onBackToLive} className="ml-2 shrink-0 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                Back to live
+              </button>
+            )}
           </span>
         ) : (
           <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
             <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
-            <span className="truncate">
-              Live{props.live && <span className="font-mono text-xs"> · {props.live}</span>}
-            </span>
+            <span className="truncate">Live</span>
+            {props.waiting && (
+              <button type="button" onClick={() => props.onPreview(props.waiting!)} className="ml-2 flex shrink-0 items-center gap-1.5 rounded-sm bg-orange-500/10 px-2 py-0.5 text-xs font-medium text-orange-700 transition-colors hover:bg-orange-500/20 dark:text-orange-400">
+                A newer version is ready · Preview it
+              </button>
+            )}
           </span>
         )}
         <a href={src} target="_blank" rel="noopener" className="flex shrink-0 items-center gap-1.5 text-muted-foreground hover:text-foreground">
