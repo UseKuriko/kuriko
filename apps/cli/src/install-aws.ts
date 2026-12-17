@@ -93,7 +93,7 @@ export async function chooseImages(): Promise<Images> {
 async function askWhere(installs: string, account: string, images: Images): Promise<AwsInstallAnswers | null> {
   step("Your AWS account");
   let region = await askUntil("Region:", (await aws.defaultRegion()) ?? "eu-west-2", aws.isAwsRegion, "A region's name, like eu-west-2.");
-  // Kuriko's own secrets have fixed names, so one account and region hold one install.
+  // Kuriko's own secrets have fixed names, so one account and region hold one install (#285).
   for (;;) {
     const here = await spinning(`Checking ${region} has no Kuriko yet`, () => aws.secretState({ region }, DATABASE_URL_SECRET));
     if (here === "missing") break;
@@ -228,7 +228,6 @@ export function toolsDomainProblem(tools: string, web: string, gateway: string):
   return null;
 }
 
-// One account and region hold one install (#285).
 const NO_ZONE = (name: string) =>
   `No Route 53 zone in this account holds ${name}. kuriko install only sets up names in Route 53 (#282); with DNS elsewhere, apply the Terraform module yourself (infra/terraform/aws/README.md), or make a zone for a subdomain here and delegate it.`;
 
