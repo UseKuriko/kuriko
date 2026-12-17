@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CommandError, expiredSignIn, program } from "./exec.ts";
+import { connect } from "node:net";
+import { CommandError, expiredSignIn, program, servePipe } from "./exec.ts";
 
 test("a command error's reason is its Error line, without colour codes", () => {
   const raw = "\x1b[31m╷\x1b[0m\n\x1b[31m│\x1b[0m \x1b[1m\x1b[31mError: \x1b[0mFailed to load state: denied\n│\n╵\n";
@@ -57,4 +58,20 @@ test("on Windows, says clearly when a .cmd's Python can't be found", () => {
   assert.throws(() => program("az", ["version"], windows([`${AZ}\\wbin\\az.cmd`])), (e: CommandError) => e.stderr.includes(`but not ${AZ}\\python.exe`));
   assert.throws(() => program("gcloud", ["info"], windows([`${GC}\\bin\\gcloud.cmd`])), (e: CommandError) => /CLOUDSDK_PYTHON/.test(e.stderr));
   assert.throws(() => program("other", [], windows(["C:\\Windows\\system32\\other.cmd"])), /batch file/);
+});
+
+test("a value's named pipe gives it to the first reader only", { skip: process.platform !== "win32" && "Windows named pipes" }, async () => {
+  const value = 's3cr€t "quotes" & spaces\nline2';
+  const { path } = await servePipe(value);
+  assert.match(path, /^\\\\\.\\pipe\\kuriko-[0-9a-f]{32}$/);
+  const read = () =>
+    new Promise<string>((resolve, reject) => {
+      const c = connect(path);
+      let got = "";
+      c.on("data", (d) => (got += d));
+      c.on("end", () => resolve(got));
+      c.on("error", reject);
+    });
+  assert.equal(await read(), value);
+  await assert.rejects(read());
 });
