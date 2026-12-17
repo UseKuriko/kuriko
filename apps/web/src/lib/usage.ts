@@ -158,10 +158,14 @@ export interface UsageView {
 export const MIN_TEAM = 3;
 const DAY = 86_400_000;
 
-export const dayOf = (d: Date, timeZone = "UTC") =>
-  timeZone === "UTC"
-    ? d.toISOString().slice(0, 10)
-    : new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+export const dayOf = (d: Date, timeZone = "UTC") => {
+  if (timeZone === "UTC") return d.toISOString().slice(0, 10);
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+};
 export const addDays = (day: string, n: number) => dayOf(new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY));
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
 const iso = (d: Date | string) => (typeof d === "string" ? new Date(d) : d).toISOString();

@@ -247,4 +247,5 @@ test("uses the install timeZone for dayOf and daily bars when provided", () => {
     audience: [person("a@x.co")],
   }));
   assert.equal(view.daily.at(-1)?.day, "2026-06-14");
+  assert.equal(dayOf(instant, "Invalid/Zone"), "2026-06-15");
 });
