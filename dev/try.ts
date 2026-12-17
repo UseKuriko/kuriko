@@ -10,7 +10,7 @@ import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { Sql } from "@kuriko/db";
 import { killProcessTree } from "./kill-tree.ts";
-import { startLocalUsage, type FailedAt } from "./local-usage.ts";
+import { startLocalUsage, webChildEnv, type FailedAt } from "./local-usage.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const WEB = "http://localhost:3000";
@@ -95,8 +95,8 @@ console.log("\n▸ kuriko-web and the gateway");
 // The apps' own dev commands, run with node rather than through `npm run`: npm doesn't pass on the
 // SIGTERM that stop() sends, so both apps kept running after `kill`. Keep these in step with the
 // "dev" scripts in apps/web and apps/gateway (try.test.ts checks).
-const run = (label: string, dir: string, args: string[]) => {
-  const c = spawn(process.execPath, args, { cwd: `${root}${dir}`, stdio: ["ignore", "pipe", "pipe"] });
+const run = (label: string, dir: string, args: string[], env: NodeJS.ProcessEnv = process.env) => {
+  const c = spawn(process.execPath, args, { cwd: `${root}${dir}`, env, stdio: ["ignore", "pipe", "pipe"] });
   const prefix = (chunk: Buffer) => chunk.toString("utf8").split(/\r?\n/).filter(Boolean).map((l) => (l.startsWith(`[${label}]`) ? `${l}\n` : `[${label}] ${l}\n`)).join("");
   c.stdout!.on("data", (d: Buffer) => process.stdout.write(prefix(d)));
   c.stderr!.on("data", (d: Buffer) => process.stderr.write(prefix(d)));
@@ -107,7 +107,7 @@ const run = (label: string, dir: string, args: string[]) => {
   });
   children.push(c);
 };
-run("web", "apps/web", [createRequire(`${root}apps/web/package.json`).resolve("next/dist/bin/next"), "dev", "--port", "3000"]);
+run("web", "apps/web", [createRequire(`${root}apps/web/package.json`).resolve("next/dist/bin/next"), "dev", "--port", "3000"], webChildEnv(process.env, usage.setting));
 run("gateway", "apps/gateway", ["--watch", "--env-file-if-exists=.env", "src/main.ts"]);
 
 const up = async (url: string, timeoutMs: number) => {

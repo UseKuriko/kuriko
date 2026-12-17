@@ -26,6 +26,10 @@ const KEEP_UNSENT = 20;
 /** Where startup stopped, when it did. */
 export type FailedAt = "dependencies" | "docker" | "ports" | "setup" | "start";
 
+export function webChildEnv(env: NodeJS.ProcessEnv, setting: "on" | "off" | "debug"): NodeJS.ProcessEnv {
+  return setting === "off" ? { ...env, NEXT_TELEMETRY_DISABLED: "1" } : env;
+}
+
 /** What Kuriko's database says the session did. Counted from when the session started. */
 export interface SessionCounts {
   /** Someone signed in to kuriko-web. */
@@ -326,12 +330,14 @@ export function startLocalUsage(o: Options): LocalUsage {
 
   save();
   log(
-    firstRun
-      ? "\nWhile it runs, `npm run try` sends Kuriko an anonymous report of how far this session got: whether\n" +
-          "someone signed in and connected an AI app (and which), how many tools were deployed, published and opened, and\n" +
-          "for how long. No names, tool contents or data. Field by field: docs/telemetry.md. To turn it off,\n" +
-          "run it as `KURIKO_TELEMETRY=off npm run try` (DO_NOT_TRACK=1 works too)."
-      : "\n`npm run try` sends Kuriko an anonymous report of how far this session got (docs/telemetry.md). KURIKO_TELEMETRY=off turns it off.",
+    setting === "debug"
+      ? "\n`npm run try` prints Kuriko's anonymous usage report instead of sending it (KURIKO_TELEMETRY=debug)."
+      : firstRun
+        ? "\nWhile it runs, `npm run try` sends Kuriko an anonymous report of how far this session got: whether\n" +
+            "someone signed in and connected an AI app (and which), how many tools were deployed, published and opened, and\n" +
+            "for how long. No names, tool contents or data. Field by field: docs/telemetry.md. To turn it off,\n" +
+            "run it as `KURIKO_TELEMETRY=off npm run try` (DO_NOT_TRACK=1 works too)."
+        : "\n`npm run try` sends Kuriko an anonymous report of how far this session got (docs/telemetry.md). KURIKO_TELEMETRY=off turns it off.",
   );
 
   return {
