@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, buildUsage, MIN_TEAM, type UsageInput } from "./usage.ts";
+import { addDays, buildUsage, dayOf, MIN_TEAM, type UsageInput } from "./usage.ts";
 
 const NOW = new Date("2026-11-20T12:00:00Z");
 const TODAY = "2026-11-20";
@@ -235,4 +235,17 @@ test("contributions with teams only: by team, only teams big enough to show, no 
   assert.equal(v.changes, 10, "the totals still count everyone");
   assert.deepEqual(v.top, [{ key: "Sales", name: "Sales", changes: 3, feedback: { requests: 1, bugs: 0, comments: 0, votes: 0 }, members: 3, contributors: 3 }]);
   assert.ok(!JSON.stringify(v).includes("@"));
+});
+
+test("uses the install timeZone for dayOf and daily bars when provided", () => {
+  const instant = new Date("2026-06-15T01:30:00Z");
+  assert.equal(dayOf(instant), "2026-06-15");
+  assert.equal(dayOf(instant, "America/New_York"), "2026-06-14");
+  const view = buildUsage(input({
+    now: instant,
+    timeZone: "America/New_York",
+    audience: [person("a@x.co")],
+  }));
+  assert.equal(view.daily.at(-1)?.day, "2026-06-14");
+  assert.equal(dayOf(instant, "Invalid/Zone"), "2026-06-15");
 });
