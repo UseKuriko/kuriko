@@ -31,6 +31,7 @@ export const STATUS_HINT: Record<Status, string> = {
 
 export interface UsageInput {
   now: Date;
+  timeZone?: string;
   mode: Mode;
   tool: { name: string; visibility: "private" | "org"; owner: string };
   /** Everyone who can open the tool now, with their teams (policy groups, not "everyone"). */
@@ -157,7 +158,10 @@ export interface UsageView {
 export const MIN_TEAM = 3;
 const DAY = 86_400_000;
 
-export const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+export const dayOf = (d: Date, timeZone = "UTC") =>
+  timeZone === "UTC"
+    ? d.toISOString().slice(0, 10)
+    : new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 export const addDays = (day: string, n: number) => dayOf(new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY));
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
 const iso = (d: Date | string) => (typeof d === "string" ? new Date(d) : d).toISOString();
@@ -165,7 +169,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const shortDate = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 export function buildUsage(i: UsageInput): UsageView {
-  const today = dayOf(i.now);
+  const tz = i.timeZone ?? "UTC";
+  const today = dayOf(i.now, tz);
   const people = i.mode === "people";
   const audience = new Map(i.audience.map((a) => [a.email, a]));
   const who = (email: string) => audience.get(email) ?? (i.others[email] ? { email, ...i.others[email] } : { email, name: email, teams: [] });
@@ -270,7 +275,7 @@ export function buildUsage(i: UsageInput): UsageView {
     return { day: end, people: set.size, first };
   });
   const releases = i.releases.map((r) => ({
-    day: dayOf(new Date(r.at)),
+    day: dayOf(new Date(r.at), tz),
     at: iso(r.at),
     label: r.kind === "rollback" ? `Rolled back to ${r.deploy}` : r.message?.trim() || `Published ${r.deploy}`,
     rollback: r.kind === "rollback",
@@ -371,7 +376,7 @@ function contribute(
   for (const f of i.feedback) {
     // An owner answering their own tool's requests is building it, not feedback on it.
     if (f.email.toLowerCase() === owner) continue;
-    const ago = daysBetween(dayOf(new Date(f.at)), today);
+    const ago = daysBetween(dayOf(new Date(f.at), tz), today);
     if (ago < 30) {
       active.add(f.email);
       mine(f.email).feedback[FEEDBACK_KEY[f.kind]]++;
