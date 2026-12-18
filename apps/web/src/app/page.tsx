@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { SUPPORTED_CLIENTS, canBuild, canBuildTool, dataAccess, toolRole, type Principal, type SourceAccess } from "@kuriko/access";
 import { homeUsage, listConnectors, myConnections, people, pictures, waitingPreviews, withDirectoryTeams } from "@kuriko/db/client";
 import type { Connector, MyConnection } from "@kuriko/db/client";
-import { archivedTools, currentPrincipal, db, visibleTools } from "@/lib/principal.ts";
+import { archivedTools, currentPrincipal, db, myPicture, visibleTools } from "@/lib/principal.ts";
+import { Face } from "@/components/face.tsx";
 import { RestoreTool } from "@/components/restore-tool.tsx";
 import { DataAccess } from "@/components/data-access.tsx";
 import { env } from "@/lib/env.ts";
@@ -30,7 +31,7 @@ export default async function Home() {
   // Teams due a fresh read first, so a tool just shared with one of theirs is here (lib/teams.ts).
   await refreshTeams(db());
   const p = await withDirectoryTeams(db(), signedIn);
-  const [tools, archived, connectors, connections, analytics] = await Promise.all([visibleTools(p), archivedTools(p), listConnectors(db()), myConnections(db(), p.email), analyticsOn()]);
+  const [tools, archived, connectors, connections, analytics, picture] = await Promise.all([visibleTools(p), archivedTools(p), listConnectors(db()), myConnections(db(), p.email), analyticsOn(), myPicture(p)]);
   const owners = [...new Set(tools.map((t) => t.ownerEmail))];
   // Versions waiting for someone to publish them, on tools this person can publish.
   const publishable = tools.filter((t) => canBuildTool(p, t));
@@ -66,14 +67,18 @@ export default async function Home() {
 
   return (
     <div className="relative flex flex-1 flex-col">
-      <Header p={p} />
+      <Header p={p} image={picture} />
 
       <main className="relative mx-auto w-full max-w-5xl flex-1 px-6 pb-24">
         <div aria-hidden className="kuriko-dots pointer-events-none absolute inset-x-0 -top-14 h-96 [mask-image:radial-gradient(ellipse_60%_60%_at_30%_20%,black,transparent)]" />
 
         <section className="relative pt-14 md:pt-20">
           <h1 className="kuriko-rise text-4xl leading-[1.1] font-semibold tracking-[-0.035em] text-balance md:text-5xl" style={rise("0ms")}>
-            Hi {first}.{" "}
+            Hi{" "}
+            {/* Their picture from sign-in, sat in the sentence; nothing if the IdP sends none. */}
+            <Face image={picture} className="-mt-[0.15em] inline-block size-[0.9em] align-middle shadow-sm ring-2 ring-background" />
+            {picture && " "}
+            {first}.{" "}
             <span className="text-muted-foreground">{builder ? "What are we " : "Here's what you can "}</span>
             <span className="relative inline-block font-display text-[0.8em] font-normal tracking-normal">
               {builder ? "building?" : "use."}

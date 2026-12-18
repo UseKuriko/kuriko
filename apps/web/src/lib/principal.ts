@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { canSee, resolvePrincipal, type Principal } from "@kuriko/access";
-import { listTools, loadPolicy, withDirectoryTeams } from "@kuriko/db/client";
+import { listTools, loadPolicy, pictures, withDirectoryTeams } from "@kuriko/db/client";
 import { getAuth } from "./auth.ts";
 import { db } from "./db.ts";
 import type { SessionUser } from "./pass.ts";
@@ -24,6 +24,11 @@ export async function currentUser(): Promise<{ principal: Principal; user: Sessi
   const groups = typeof user.idpGroups === "string" ? JSON.parse(user.idpGroups) : (user.idpGroups ?? []);
   const policy = await loadPolicy(db());
   return { principal: await withDirectoryTeams(db(), resolvePrincipal({ email: user.email, name: user.name, idpGroups: groups }, policy)), user };
+}
+
+/** Their own picture from their last sign-in, or null if the IdP sent none. */
+export async function myPicture(p: Principal): Promise<string | null> {
+  return (await pictures(db(), [p.email])).get(p.email.toLowerCase()) ?? null;
 }
 
 export { db };
