@@ -23,9 +23,11 @@ export interface AwsDeps {
 }
 /**
  * With input, aws reads it from a real pipe (cat's): Node gives a child's stdin as a socket, which aws
- * can't open as /dev/stdin on macOS. The value still never goes in an argument or a file.
+ * can't open as /dev/stdin on macOS. The value still never goes in an argument or a file. Windows has
+ * no sh, and run gives aws a named pipe there instead.
  */
-const realAws: Aws = (args, input) => (input === undefined ? run("aws", args) : run("sh", ["-c", 'cat | "$@"', "sh", "aws", ...args], { input }));
+const realAws: Aws = (args, input) =>
+  input === undefined || process.platform === "win32" ? run("aws", args, input === undefined ? {} : { input }) : run("sh", ["-c", 'cat | "$@"', "sh", "aws", ...args], { input });
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function json<T>(aws: Aws, at: Pick<AwsInstall, "region">, args: string[], input?: string): Promise<T> {

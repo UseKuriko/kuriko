@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { createServer, type Server } from "node:net";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
@@ -31,7 +33,10 @@ export interface RunOptions {
   inherit?: boolean;
   /** Show the output as it runs and also capture it, so a failure can be recognised afterwards. */
   tee?: boolean;
-  /** Written to the program's stdin (how secrets reach gcloud: never as an argument). */
+  /**
+   * Written to the program's stdin (how secrets reach the clouds' CLIs: never as an argument). On
+   * Windows, which has no /dev/stdin, an argument naming /dev/stdin is given a named pipe instead.
+   */
   input?: string;
   env?: Record<string, string>;
 }
@@ -93,8 +98,39 @@ function wrapped(cmd: string, script: string, args: string[], h: Host): Program 
 const notFound = (cmd: string, script: string, missing: string, hint = "") =>
   new CommandError(cmd, null, `Found ${script}, but not ${missing}, which it runs${hint}. Reinstalling ${cmd} should fix this.`);
 
+/**
+ * A named pipe that gives `value` to the first program to open it, then closes: for an argument
+ * that names /dev/stdin on Windows (az --file /dev/stdin, aws file:///dev/stdin). Nothing goes to disk.
+ */
+export function servePipe(value: string): Promise<{ path: string; server: Server }> {
+  const pipe = `\\\\.\\pipe\\kuriko-${randomBytes(16).toString("hex")}`;
+  let served = false;
+  const server = createServer((c) => {
+    if (served) return void c.destroy();
+    served = true;
+    c.end(value);
+    server.close();
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(pipe, () => resolve({ path: pipe, server }));
+  });
+}
+
 /** Runs a program (never through a shell) and returns its stdout. Throws CommandError on failure. */
-export function run(cmd: string, args: string[], opts: RunOptions = {}): Promise<string> {
+export async function run(cmd: string, args: string[], opts: RunOptions = {}): Promise<string> {
+  if (process.platform !== "win32" || opts.input === undefined || !args.some((a) => a.includes("/dev/stdin"))) return start(cmd, args, opts);
+  const { path: pipe, server } = await servePipe(opts.input);
+  try {
+    // aws reads file:// in the Windows code page unless told otherwise, which garbles anything past ASCII.
+    const env = cmd === "aws" ? { AWS_CLI_FILE_ENCODING: "UTF-8", ...opts.env } : opts.env;
+    return await start(cmd, args.map((a) => a.replace("/dev/stdin", pipe)), { ...opts, input: undefined, ...(env ? { env } : {}) });
+  } finally {
+    server.close();
+  }
+}
+
+function start(cmd: string, args: string[], opts: RunOptions): Promise<string> {
   return new Promise((resolve, reject) => {
     // gcloud whose output we capture must never ask anything: it would ask on the terminal directly
     // (e.g. for a password when Google wants the sign-in renewed), where the prompt is hidden and the
