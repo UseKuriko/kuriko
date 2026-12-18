@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client.ts";
 import { KURIKO_COLORS } from "@/components/brand.tsx";
+import { Face } from "@/components/face.tsx";
 import { cx } from "@/components/ui.tsx";
 
-/** Who's signed in, at the right of the header; opens a menu with Sign out. */
-export function UserMenu({ name, email }: { name: string; email: string }) {
+/** Who's signed in, at the right of the header (their picture from sign-in, or initials); opens a menu with Sign out. */
+export function UserMenu({ name, email, image }: { name: string; email: string; image: string | null }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -57,9 +58,15 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
           <span className="block text-sm font-medium">{name}</span>
           <span className="block text-xs text-muted-foreground">{email}</span>
         </span>
-        <span aria-hidden className="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white" style={{ background: KURIKO_COLORS.square }}>
-          {initials}
-        </span>
+        <Face
+          image={image}
+          className="size-8"
+          fallback={
+            <span aria-hidden className="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white" style={{ background: KURIKO_COLORS.square }}>
+              {initials}
+            </span>
+          }
+        />
       </button>
       {open && (
         <div role="menu" aria-label="Account" className="absolute top-full right-0 z-30 mt-1.5 w-56 overflow-hidden rounded-xl border bg-card p-1 text-card-foreground shadow-lg">
