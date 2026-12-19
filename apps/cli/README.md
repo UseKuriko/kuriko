@@ -57,7 +57,7 @@ An install is a directory holding its Terraform root config (state lives in the 
 Written for an admin doing it for the first time. It does everything it can itself; for the three
 things only a person can do in Google's admin pages, it explains each in full and then checks it:
 
-0. **Questions first, nothing created yet:** where Kuriko runs (your Google Cloud, or Managed by Kuriko, which goes to the managed setup in `src/hosted.ts`; AWS and Azure shown as coming soon) and where people sign in (Google Workspace; Okta, Entra and other OIDC/SAML coming soon), with arrow-key menus. Then the project (new or existing, organization, ID, billing account) and region. It shows the whole plan and asks once before the first change.
+0. **Questions first, nothing created yet:** where Kuriko runs (your Google Cloud, Azure or AWS; Managed by Kuriko is shown greyed out, as it's no longer available) and where people sign in (Google Workspace; Okta, Entra and other OIDC/SAML coming soon), with arrow-key menus. Then the project (new or existing, organization, ID, billing account) and region. It shows the whole plan and asks once before the first change.
 1. **Machine:** gcloud, terraform, git, Docker running; signed in as a Workspace account, with application-default credentials for Terraform.
 2. **Project:** after the plan is agreed, creates the project (asking for another ID if it's taken) and links billing.
 3. **Basics:** enables APIs, creates a versioned state bucket, writes the install's Terraform root to `<installs repo>/<project>/` (answers in `kuriko.json`, no secrets), adopts a KMS key left by an earlier install.
