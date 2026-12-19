@@ -34,8 +34,7 @@ import { ask, askSecret, bold, choose, confirm, select, selectMany, dim, done, e
 export async function install(opts: { dir?: string; allowDirty?: boolean }) {
   say(`${bold("Kuriko install")}
 
-This puts Kuriko in your own cloud, or has Kuriko run it for you. Either way your people sign in
-with the accounts they already have.
+This puts Kuriko in your own cloud. Your people sign in with the accounts they already have.
 
 First a few questions; nothing is created until you've seen the plan and said yes. Then it takes
 about 30 minutes, mostly waiting for the database. A few steps happen in your providers' admin
@@ -43,7 +42,7 @@ pages; this explains each one and checks it before moving on. If anything fails,
 it picks up where it stopped.`);
 
   // ------------------------------------------------------------ where it runs
-  // Kuriko can run it instead (hosted.ts): no installs folder, Terraform or Google Cloud bill needed.
+  // Managed by Kuriko (hosted.ts) is closed: shown greyed out, so anyone looking for it sees that it's gone.
   let where = "gcp";
   if (!opts.dir) {
     say("");
@@ -51,7 +50,7 @@ it picks up where it stopped.`);
       { label: "Your Google Cloud", value: "gcp", hint: "in a project of yours" },
       { label: "Your Azure", value: "azure", hint: "in a subscription of yours, signing in with Entra ID" },
       { label: "Your AWS", value: "aws", hint: "in an account of yours, signing in with Okta, Entra or another OIDC provider" },
-      { label: "Managed by Kuriko", value: "managed", hint: "Kuriko runs it for you; you need an access key" },
+      { label: "Managed by Kuriko", value: "managed", hint: "no longer available", disabled: true },
     ]);
     if (where === "managed") return installHosted();
   }

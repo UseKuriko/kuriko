@@ -34,14 +34,13 @@ interface Command {
 const COMMANDS: Record<string, Command> = {
   install: {
     usage: "install [--dir <install>] [--allow-dirty]",
-    summary: "Put Kuriko in your own Google Cloud, Azure or AWS, or have Kuriko run it for you",
+    summary: "Put Kuriko in your own Google Cloud, Azure or AWS",
     details: [
       "Walks through every step, including the ones done in your sign-in provider's admin pages,",
       "explaining each and checking it before moving on. Takes about 30 minutes, mostly waiting for",
       "the database. Safe to re-run: it continues where it stopped.",
       "Google Cloud signs in with Google Workspace, Azure with Entra ID, AWS with Okta, Entra or another",
       "OIDC provider (its names in Route 53 zones in the account). Each needs that cloud's CLI signed in.",
-      "Managed by Kuriko needs only gcloud and a Kuriko access key: Kuriko builds and runs the install.",
       "From a checkout, KURIKO_AWS_DEV_IMAGES=<tag> runs images you push by hand on AWS (development).",
       "",
       "  --dir <install>   Continue a specific install, by project ID (default: asks, if there are any)",
