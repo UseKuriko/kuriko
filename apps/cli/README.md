@@ -23,7 +23,6 @@ in `policy.yaml` turns it off; the first report waits a day, so that can be done
 
 `kuriko keys` lists the keys you've made and when each was last used, `kuriko keys create <label>`
 makes one, and `kuriko keys revoke <prefix>` revokes one. The same is at https://registry.kuriko.dev/keys.
-A Managed install needs a key from Kuriko instead.
 
 **We** run it from this checkout (`npm link -w @kuriko/cli` once, or `npm run kuriko -- <command>`):
 the version is the commit, images are built from source, and the module is this checkout's. Same
@@ -125,7 +124,7 @@ address waits 90 days before another tool can have it, and only once no unused a
 first time each browser opens the new tool there, Kuriko clears what the old tool stored in it.
 
 Export an archived tool's records first (Admin → Tools → Export records) if anyone may need them:
-there's no undo. `kuriko upgrade` never removes tools. Not yet on Managed installs: ask Kuriko.
+there's no undo. `kuriko upgrade` never removes tools.
 
 ## destroy
 

@@ -1,5 +1,8 @@
 # Managed installs: Kuriko runs it for the customer
 
+> [!NOTE]
+> **No longer offered.** `kuriko install` shows Managed by Kuriko greyed out. This page is kept for any install set up before it closed: the commands below still work on one.
+
 A managed install is the same install as `kuriko install`, in a Google Cloud project that Kuriko
 owns instead of one the customer owns. Each customer gets their own project, with their own
 database, KMS key, Secret Manager, service accounts and services. The only thing customers share is

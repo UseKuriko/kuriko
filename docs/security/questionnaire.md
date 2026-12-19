@@ -1,6 +1,6 @@
 # Security questionnaire: standard answers
 
-Short answers to the questions security reviews usually ask. The reasoning is in the [threat model](threat-model.md). "Install" means one company's Kuriko, in its own Google Cloud project, or in a project Kuriko runs for it (**Managed**).
+Short answers to the questions security reviews usually ask. The reasoning is in the [threat model](threat-model.md). "Install" means one company's Kuriko, in its own cloud.
 
 ## Data
 
@@ -8,7 +8,7 @@ Short answers to the questions security reviews usually ask. The reasoning is in
 
 **Does Kuriko copy data out of our sources?** The gateway reads rows when a tool or an AI app asks and doesn't keep them. A tool can save what it reads into its own records, in the install's database.
 
-**Does any of our data go to Kuriko?** In your own cloud, no company data. Kuriko receives: image pulls (access key and time); your GitHub or Google identity when someone signs in to make a key; and the daily usage report below. With Managed, Kuriko operates the project your data is in.
+**Does any of our data go to Kuriko?** No company data. Kuriko receives: image pulls (access key and time); your GitHub or Google identity when someone signs in to make a key; and the daily usage report below.
 
 **Does data go to AI providers?** Yes, when someone reads data through an AI app such as Claude: the rows, after masking and row rules, go to that app and its provider. Your agreement with that provider governs them. `policy.yaml` chooses which AI apps can connect.
 
@@ -24,7 +24,7 @@ Short answers to the questions security reviews usually ask. The reasoning is in
 
 ## Access
 
-**How do people sign in?** Through your identity provider over OIDC. `kuriko install` sets up Google Workspace; Managed installs also take Okta, Entra or another OIDC provider. SAML isn't supported yet. Only your own email domains get in. Multi-factor authentication is whatever your provider enforces.
+**How do people sign in?** Through your identity provider over OIDC. `kuriko install` sets up Google Workspace on Google Cloud, Entra ID on Azure, and Okta, Entra or another OIDC provider on AWS. SAML isn't supported yet. Only your own email domains get in. Multi-factor authentication is whatever your provider enforces.
 
 **Provisioning and removal?** No SCIM. Accounts appear at first sign-in. Someone removed at the identity provider loses access within 24 hours; `kuriko person remove <email> --to <email>` does it at once, deletes their connections and hands on their tools.
 
@@ -32,7 +32,7 @@ Short answers to the questions security reviews usually ask. The reasoning is in
 
 **Is there an audit log?** Yes, in the install's database: tool opens (allowed and denied), data reads and writes (including masked ones), deploys, publishing, sharing, reviews, record changes, connections, policy changes and person removal. The gateway can only add to it, and kuriko-web can only read it. A database administrator could still change it. Kuriko doesn't delete entries, and doesn't yet export to your security tools.
 
-**Can Kuriko's staff access our install?** In your own cloud, not unless you give them access to your project. With Managed, yes: Kuriko's operators can reach the project. Access isn't yet just-in-time or separately logged.
+**Can Kuriko's staff access our install?** Not unless you give them access to your cloud.
 
 ## Application security
 
@@ -56,4 +56,4 @@ Short answers to the questions security reviews usually ask. The reasoning is in
 
 **Certifications (SOC 2, ISO 27001)?** None.
 
-**Subprocessors?** In your own cloud, Kuriko processes no company data. With Managed, Kuriko runs the install on Google Cloud. A data processing agreement and an uptime commitment aren't published yet: ask.
+**Subprocessors?** Kuriko processes no company data. A data processing agreement and an uptime commitment aren't published yet: ask.

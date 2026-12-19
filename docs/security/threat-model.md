@@ -32,7 +32,7 @@ To report a vulnerability, see [SECURITY.md](../../SECURITY.md).
 | **The company's identity provider** | Who people are and which groups they're in. | Kuriko believes it. |
 | **Whoever operates the cloud project** | Everything: they can change IAM, read secrets and read the database. | Kuriko cannot protect an install from its own cloud administrators. |
 
-With **Managed by Kuriko**, "whoever operates the cloud project" is Kuriko. Its operators, and the service that provisions installs, can reach each customer's database and secrets. That access isn't yet just-in-time or separately logged.
+**Managed by Kuriko** is no longer offered. On an install set up before it closed, "whoever operates the cloud project" is Kuriko. Its operators, and the service that provisions installs, can reach each customer's database and secrets. That access isn't yet just-in-time or separately logged.
 
 ## Rules the design holds to
 
@@ -98,7 +98,7 @@ Installs pull Kuriko's images through a pull-only registry that checks an access
 - **Image pulls** through Kuriko's registry, with the install's access key. Kuriko sees which key pulled and when.
 - **A daily usage report** from kuriko-web: the Kuriko version and three counts (people who built tools, published tools, people who opened one), tied to the install's access key. No names, addresses or company data. Admins see every report as sent. It's described field by field in [telemetry.md](../telemetry.md). Kuriko keeps them, and deletes yours when you ask. Admins can turn it off (`usage_report: off` in `policy.yaml`), and the first one waits a day after installing or upgrading. Installs built from source send none.
 - **The CLI,** when you make or list keys: your GitHub or Google identity.
-- **Managed installs** are run by Kuriko, as described above.
+- **Managed installs** (no longer offered) are run by Kuriko, as described above.
 
 **The gateway never calls Kuriko.** kuriko-web calls it only for the usage report, with an ID that can send reports and nothing else (not the access key). The web framework's and sign-in library's own telemetry is off. Tool analytics stay in the install's own database.
 

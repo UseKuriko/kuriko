@@ -135,4 +135,4 @@ Tools you've deployed are kept in `~/.kuriko/local-cloud`, and their containers 
 - **The first tool takes a while to build**: the first build downloads Node's Docker image. Later ones are quicker.
 - **Signed in as the wrong person**: sign out at the top right first. Kuriko then asks Keycloak to show its sign-in page instead of signing you straight back in.
 
-This is for trying Kuriko on your own computer. To run it for your company, see [Self-host](../README.md#three-ways-in).
+This is for trying Kuriko on your own computer. To run it for your company, see [Self-host](../README.md#two-ways-in).
