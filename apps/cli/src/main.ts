@@ -28,6 +28,8 @@ interface Command {
   usage: string;
   summary: string;
   details: string[];
+  /** Left out of the list of commands; it still works, and kuriko help <command> shows it. */
+  hidden?: true;
   run: (v: Values, args: string[]) => Promise<void>;
 }
 
@@ -48,7 +50,9 @@ const COMMANDS: Record<string, Command> = {
     ],
     run: (v) => install({ dir: v.dir, allowDirty: v["allow-dirty"] }),
   },
+  // Managed by Kuriko is no longer offered: this is for installs set up before it closed.
   managed: {
+    hidden: true,
     usage: "managed [--dir <install>] [--allow-dirty]",
     summary: "For Kuriko's operators: set up Kuriko for a customer, in Kuriko's own Google Cloud",
     details: [
@@ -137,7 +141,7 @@ const COMMANDS: Record<string, Command> = {
   list: {
     usage: "list",
     summary: "Show your installs, how far each got, and their URLs",
-    details: ["Reads each install's Terraform state, so it shows what's actually in the cloud. Installs Kuriko runs show as run by Kuriko."],
+    details: ["Reads each install's Terraform state, so it shows what's actually in the cloud."],
     run: () => list(),
   },
   upgrade: {
@@ -160,7 +164,7 @@ const COMMANDS: Record<string, Command> = {
   },
   policy: {
     usage:
-      "policy plan|apply|pull [--dir <install> | --project <id> [--region <region>] [--file <path>]] [--yes]\n" +
+      "policy plan|apply [--dir <install> | --project <id> [--region <region>] [--file <path>]] [--yes]\n" +
       "       policy plan|apply --cloud azure --subscription <id> --resource-group <group> [--file <path>] [--yes]\n" +
       "       policy plan|apply --cloud aws --region <region> [--prefix <prefix>] [--file <path>] [--yes]",
     summary: "Change who can do what: roles, data sources and access, from the install's policy.yaml",
@@ -169,8 +173,6 @@ const COMMANDS: Record<string, Command> = {
       "builders, which data sources exist (naming their secrets, never holding them), and who may use what.",
       "plan shows what applying the file would change; apply shows the same, asks, and makes the install match.",
       "Runs inside the cloud; every change is in the audit log. Commit the file so the repo is the record.",
-      "For an install Kuriko runs, the same commands go through Kuriko, which checks you're one of its admins;",
-      "pull gets the policy.yaml it has applied into its folder.",
       "",
       "Applying the Terraform module yourself, with no install folder: name the project and the file instead.",
       "Then the module's data_source_secrets is what lets the gateway read each data source's secret, so",
@@ -189,11 +191,12 @@ const COMMANDS: Record<string, Command> = {
       "  --yes                Apply without asking (for CI)",
     ],
     run: (v, args) => {
+      // Only for an install Kuriko runs, so it isn't in the help.
       if (args[0] === "pull") {
         if (v.project || v.file || v.region || v.cloud || v.prefix) throw new UsageError("policy pull is for an install Kuriko runs, which has a folder: use --dir.");
         return pullPolicy({ dir: v.dir, yes: v.yes });
       }
-      if (args[0] !== "plan" && args[0] !== "apply") throw new UsageError('Say "kuriko policy plan", "kuriko policy apply" or "kuriko policy pull".');
+      if (args[0] !== "plan" && args[0] !== "apply") throw new UsageError('Say "kuriko policy plan" or "kuriko policy apply".');
       return policy(args[0], { dir: v.dir, yes: v.yes, ...whereOf(v), file: v.file });
     },
   },
@@ -251,8 +254,8 @@ const COMMANDS: Record<string, Command> = {
     summary: "Store a data source's credential in the install's Secret Manager, for policy.yaml to name",
     details: [
       "Asks for the value hidden (or reads it from a pipe, e.g. from your password manager's CLI). It goes",
-      "straight to the install's Secret Manager and is never shown or written to a file. For an install Kuriko",
-      "runs, it goes through Kuriko, which checks you're one of its admins first. Names starting kuriko- are Kuriko's own.",
+      "straight to the install's Secret Manager and is never shown or written to a file.",
+      "Names starting kuriko- are Kuriko's own.",
       "",
       "  --dir <install>   Which install, by project ID (default: asks, if there's more than one)",
     ],
@@ -318,13 +321,14 @@ function help(name?: string) {
     console.log(`${bold(`kuriko ${c.usage}`)}\n\n${c.summary}.${c.details.length ? `\n\n${c.details.join("\n")}` : ""}`);
     return;
   }
-  const width = Math.max(...Object.keys(COMMANDS).map((n) => n.length));
-  console.log(`${bold("kuriko")} ${dim("· Kuriko in your own cloud, or run by Kuriko for you")}
+  const width = Math.max(...Object.entries(COMMANDS).map(([n, c]) => (c.hidden ? 0 : n.length)));
+  console.log(`${bold("kuriko")} ${dim("· Kuriko in your own cloud")}
 
 Usage: kuriko <command> [options]    ${dim(RELEASE ? `version ${RELEASE.version}` : "development build, from a Kuriko checkout")}
 
 Commands:
 ${Object.entries(COMMANDS)
+  .filter(([, c]) => !c.hidden)
   .map(([n, c]) => `  ${n.padEnd(width)}  ${c.summary}`)
   .join("\n")}
 

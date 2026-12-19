@@ -111,18 +111,14 @@ Tools build and run in Docker, as they would in a real install. Ctrl-C stops it;
 
 <br/>
 
-## Three ways in
+## Two ways in
 
-| | Try it locally | Self-host | Managed by Kuriko |
-| --- | --- | --- | --- |
-| **What** | Everything on your laptop, with Docker | Kuriko in your own cloud, operated by your team | The same Kuriko, in a project Kuriko runs for you alone |
-| **How** | `npm run try` | `npx kuriko install` | `npx kuriko install`, then choose Managed |
-| **Costs** | Nothing | Free; you pay your own cloud bill | Paid |
-| **Sends Kuriko** | An anonymous [report](docs/telemetry.md#trying-kuriko-locally-npm-run-try) of how far each session got, unless you turn it off | A daily [usage report](docs/telemetry.md) of counts, unless you turn it off | Kuriko operates it |
-
-Self-hosted and managed installs are the same Kuriko: the same images and version, and the same tools, sharing, Claude connection, `policy.yaml` and commands. Each install keeps its own database, keys and secrets.
-
-What differs is who runs the cloud project, and a few things managed installs don't do yet, such as reaching data on a private network: see [docs/managed.md](docs/managed.md).
+| | Try it locally | Self-host |
+| --- | --- | --- |
+| **What** | Everything on your laptop, with Docker | Kuriko in your own cloud, operated by your team |
+| **How** | `npm run try` | `npx kuriko install` |
+| **Costs** | Nothing | Free; you pay your own cloud bill |
+| **Sends Kuriko** | An anonymous [report](docs/telemetry.md#trying-kuriko-locally-npm-run-try) of how far each session got, unless you turn it off | A daily [usage report](docs/telemetry.md) of counts, unless you turn it off |
 
 Kuriko runs on Google Cloud, Azure and AWS. Self-hosting needs a free access key, which `kuriko install` makes for you after you sign in with GitHub or Google. Prefer to apply it from your own Terraform pipeline instead of running the installer? Each cloud has a Terraform module with its own guide: [Google Cloud](infra/terraform/gcp/README.md#deploy-without-the-installer), [Azure](infra/terraform/azure/README.md), [AWS](infra/terraform/aws/README.md). On Google Cloud you can also build the images from this repository yourself: install from a checkout and they're built and pushed to your own project.
 
@@ -190,7 +186,6 @@ Tool pages can only load from their own address, so the kit is served there by K
 | Postgres | Managed Postgres in the customer's cloud. Registry, grants, audit log. | Encrypted user OAuth tokens only |
 | Built tools | One container each, built from the tool's own files. | **No.** Data only through the gateway. |
 | Kuriko's registry | **Kuriko's own service, not part of an install or this repository.** The address installs pull Kuriko's released images through, with an access key per install: free, made by signing in with GitHub or Google (`kuriko keys`). Receives the usage report. | Hashes of access keys only |
-| Kuriko's provisioner | **Kuriko's own service, not part of an install or this repository.** Sets up managed installs (one project per customer) for customers who choose Managed by Kuriko. | Only secrets in transit to an install, deleted once moved |
 
 <br/>
 
@@ -222,11 +217,11 @@ What Kuriko defends against, what it trusts and where it falls short is in the [
 
 <br/>
 
-## Open source and paid
+## Open source and support
 
 Kuriko is open source under the [Apache License 2.0](LICENSE): all of it, including everything you need to self-host it. Self-hosting is free.
 
-Kuriko makes money from **Managed by Kuriko** (we run it for you) and from support. If paid enterprise features come later, they'll live in their own folder under its own licence, and this repository will say so.
+Every feature is in this repository, single sign-on included. Kuriko makes money from [support plans](https://www.kuriko.dev/docs/support): companies pay for support from its founders, help applying updates and security fixes, and hands-on help with setup and rollout.
 
 "Kuriko" and the logo are trademarks: see [TRADEMARK.md](TRADEMARK.md).
 
@@ -236,7 +231,7 @@ Kuriko makes money from **Managed by Kuriko** (we run it for you) and from suppo
 
 - [GitHub issues](https://github.com/UseKuriko/kuriko/issues). Best for: bugs, and ideas.
 - [SECURITY.md](SECURITY.md). Best for: security problems. Never in a public issue.
-- [kuriko.dev](https://www.kuriko.dev). Best for: Managed by Kuriko, support and anything else.
+- [kuriko.dev](https://www.kuriko.dev). Best for: support plans, and anything else.
 
 <br/>
 
