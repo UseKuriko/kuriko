@@ -3,7 +3,7 @@
 # your infrastructure. Nothing secret goes in this file or in Terraform state.
 #
 # Two versions have to match: the `?ref=` below (the module) and `version_tag` (the images). Both are
-# the release you run, e.g. v0.18.0 and 0.18.0. Upgrading means changing both: see "Upgrading" in the guide (the migrate image moves first, with migrate_version_tag).
+# the release you run, e.g. v0.19.0 and 0.19.0. Upgrading means changing both: see "Upgrading" in the guide (the migrate image moves first, with migrate_version_tag).
 
 terraform {
   required_version = ">= 1.11" # the module uses write-only attributes
@@ -14,7 +14,7 @@ terraform {
 }
 
 variable "project_id" { type = string }
-variable "version_tag" { type = string }           # a Kuriko release, e.g. "0.18.0"
+variable "version_tag" { type = string }           # a Kuriko release, e.g. "0.19.0"
 variable "idp_client_id" { type = string }         # the Google OAuth client you made for sign-in
 variable "idp_domain" { type = string }            # your company's email domain, e.g. "acme.com"
 variable "release_token_version" { type = string } # the version of the kuriko-release-token secret
@@ -35,7 +35,7 @@ locals {
 }
 
 module "kuriko" {
-  source = "github.com/UseKuriko/kuriko//infra/terraform/gcp?ref=v0.18.0"
+  source = "github.com/UseKuriko/kuriko//infra/terraform/gcp?ref=v0.19.0"
 
   project_id  = var.project_id
   region      = local.region

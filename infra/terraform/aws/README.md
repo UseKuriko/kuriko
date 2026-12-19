@@ -35,7 +35,7 @@ About $90 to $100 a month in eu-west-2 when idle: the NAT gateway (about $35 plu
 ```bash
 export AWS_REGION=<region, e.g. eu-west-2>
 export PREFIX=kuriko # the module's prefix
-export KURIKO=<release, e.g. 0.18.0>
+export KURIKO=<release, e.g. 0.19.0>
 ```
 
 ### 1. Kuriko's own secrets

@@ -16,12 +16,12 @@ A few things can't be Terraform, either because they need a person (signing in t
 - Node 22.18 or newer, to run the `kuriko` commands (`npx kuriko@<version>`). Use the same version as the module and images below.
 - A Google Workspace, if people sign in with Google (this guide does). For Okta, Entra or another OIDC provider, set `issuer`, `client_id` and `domain` for it in the module's `idp` setting and store its secret in step 5; your provider sends people's groups when they sign in.
 
-Set these in your shell for the commands below. The release is the Kuriko version you're installing, for example `0.18.0`:
+Set these in your shell for the commands below. The release is the Kuriko version you're installing, for example `0.19.0`:
 
 ```bash
 export PROJECT=your-project-id
 export REGION=europe-west2
-export KURIKO=0.18.0
+export KURIKO=0.19.0
 ```
 
 ### 1. Turn on the APIs Terraform needs to get started
