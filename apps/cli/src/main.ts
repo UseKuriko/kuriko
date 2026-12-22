@@ -251,10 +251,11 @@ const COMMANDS: Record<string, Command> = {
   },
   secret: {
     usage: "secret set <name> [--dir <install>]",
-    summary: "Store a data source's credential in the install's Secret Manager, for policy.yaml to name",
+    summary: "Store a data source's credential in the install's secret store, for policy.yaml to name",
     details: [
       "Asks for the value hidden (or reads it from a pipe, e.g. from your password manager's CLI). It goes",
-      "straight to the install's Secret Manager and is never shown or written to a file.",
+      "straight to the install's Secret Manager (Google Cloud), Key Vault (Azure) or Secrets Manager (AWS)",
+      "and is never shown or written to a file.",
       "Names starting kuriko- are Kuriko's own.",
       "",
       "  --dir <install>   Which install, by project ID (default: asks, if there's more than one)",
