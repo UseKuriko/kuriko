@@ -40,8 +40,11 @@ export async function secret(name: string, opts: { dir?: string }) {
   if (bad) throw new Error(bad);
   const remote = isKurikoRun(a) ? a : null;
   if (isAzure(where)) await azure.requireSignIn();
-  else if (isAws(where)) await aws.requireSignIn();
-  else await gcp.requireSignIn({ gcloudOnly: true });
+  else if (isAws(where)) {
+    await aws.requireSignIn();
+    const account = await aws.account();
+    if (account !== a.aws!.account) throw new Error(`aws is signed in to account ${account}, but ${a.project} is in account ${a.aws!.account}. Sign in to that one, then run this again.`);
+  } else await gcp.requireSignIn({ gcloudOnly: true });
   done(`Install ${bold(a.project)} ${dim(`(${shortPath(dir)}${remote ? ", run by Kuriko" : ""})`)}`);
 
   // Where it goes: Kuriko's own Key Vault on Azure, Secrets Manager in the install's region on AWS.

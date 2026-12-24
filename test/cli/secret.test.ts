@@ -34,6 +34,8 @@ const aws = answers({
 /** Just enough of an install's main.tf for the CLI to know it's one, and in which cloud. */
 const main = (backend: string) => ({ "main.tf": `terraform {\n  backend "${backend}" {}\n}\nmodule "kuriko" {}\n` });
 
+const signedInTo = (account: string): Rule => ({ cmd: "aws", args: "^sts get-caller-identity", stdout: JSON.stringify({ Account: account, Arn: `arn:aws:iam::${account}:user/ops` }) });
+
 test("on Azure, kuriko secret set stores it in Kuriko's own Key Vault, on stdin", async () => {
   const { root } = installsRepo(azure, main("azurerm"));
   const rules: Rule[] = [notGit, { cmd: "az", args: "^account show" }, { cmd: "az", args: "^keyvault secret set --vault-name acme-kuriko-kv --name hubspot-token --file /dev/stdin " }];
@@ -56,7 +58,7 @@ test("on Azure, a name Key Vault refuses is refused before anything is asked", a
 
 test("on AWS, kuriko secret set makes the secret, or gives an existing one a new value", async () => {
   const { root } = installsRepo(aws, main("s3"));
-  const signedIn: Rule = { cmd: "aws", args: "^sts get-caller-identity", stdout: JSON.stringify({ Arn: "arn:aws:iam::123456789012:user/ops" }) };
+  const signedIn = signedInTo("123456789012");
   const missing = await kuriko(["secret", "set", "hubspot-token", "--dir", "kuriko"], {
     cwd: root,
     stdin: "pat-123",
@@ -75,18 +77,38 @@ test("on AWS, kuriko secret set makes the secret, or gives an existing one a new
   assert.equal(existing.calls.find((c) => c.args[1] === "put-secret-value")!.stdin, "pat-456");
 });
 
-test("policy plan says to store a missing secret with kuriko secret set, which works on any OS", async () => {
+test("on AWS, kuriko secret set stores nothing when aws is signed in to another account", async () => {
+  const { root } = installsRepo(aws, main("s3"));
+  const r = await kuriko(["secret", "set", "hubspot-token", "--dir", "kuriko"], { cwd: root, rules: [notGit, signedInTo("999999999999")], stdin: "pat-123" });
+  assert.equal(r.code, 1, ran(r));
+  assert.match(r.stdout + r.stderr, /signed in to account 999999999999, but kuriko is in account 123456789012/);
+  assert.deepEqual(r.calls.filter((c) => c.args[0] === "secretsmanager"), [], ran(r));
+});
+
+/** policy plan on Google Cloud, with a data source whose secret isn't stored yet. */
+async function planMissing(secret: string) {
   const a = answers();
   const { root, dir } = installsRepo(a, main("gcs"));
-  writeFileSync(join(dir, "policy.yaml"), "connectors:\n  crm:\n    name: CRM\n    kind: api\n    base_url: https://api.crm.example\n    secret: hubspot-token\n    resources:\n      deals: /deals\n");
+  writeFileSync(join(dir, "policy.yaml"), `connectors:\n  crm:\n    name: CRM\n    kind: api\n    base_url: https://api.crm.example\n    secret: ${secret}\n    resources:\n      deals: /deals\n`);
   const rules: Rule[] = [
     notGit,
     { cmd: "gcloud", args: "^auth (application-default )?print-access-token$", stdout: "ya29.fake\n" },
     { cmd: "terraform", args: "^state list$", stdout: "module.kuriko.google_cloud_run_v2_job.migrate\n" },
-    { cmd: "gcloud", args: `^secrets describe hubspot-token --project=${a.project} `, exit: 1, stderr: "ERROR: NOT_FOUND" },
+    { cmd: "gcloud", args: `^secrets describe ${secret} --project=${a.project} `, exit: 1, stderr: "ERROR: NOT_FOUND" },
   ];
   const r = await kuriko(["policy", "plan", "--dir", a.project], { cwd: root, rules });
   assert.equal(r.code, 1, ran(r));
-  assert.match(r.stdout + r.stderr, new RegExp(`kuriko secret set hubspot-token --dir ${a.project}`));
-  assert.doesNotMatch(r.stdout + r.stderr, /read -s/);
+  return { project: a.project, output: r.stdout + r.stderr };
+}
+
+test("policy plan says to store a missing secret with kuriko secret set, which works on any OS", async () => {
+  const { project, output } = await planMissing("hubspot-token");
+  assert.match(output, new RegExp(`kuriko secret set hubspot-token --dir ${project}`));
+  assert.doesNotMatch(output, /read -s/);
+});
+
+test("policy plan doesn't suggest kuriko secret set for a name it refuses", async () => {
+  const { output } = await planMissing("kuriko-connector-crm");
+  assert.match(output, /gcloud secrets create kuriko-connector-crm /);
+  assert.doesNotMatch(output, /kuriko secret set/);
 });
