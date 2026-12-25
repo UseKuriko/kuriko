@@ -34,9 +34,9 @@
     "@kuriko/access": "*",
     "@kuriko/db": "*",
     "@kuriko/gateway": "*",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "^22",
-    "fast-check": "4.11.0",
+    "fast-check": "4.11.1",
     "typescript": "^5.9"
   }
 }
