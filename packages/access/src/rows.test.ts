@@ -94,6 +94,20 @@ test("a group can hold one grant per table at a level: different row rules for d
   assert.throws(() => parsePolicy({ ...base, access: [g(["deals"]), g(["accounts"])] }, ref), /put the resources in one grant/);
 });
 
+test("duplicate row rules are caught whatever order their keys are written in", () => {
+  const ref = (n: string) => `projects/p/secrets/${n}`;
+  const base = { connectors: { wh: { name: "Warehouse", kind: "postgres", secret: "wh-ro" } } };
+  const g = (resources: string[], rows: Record<string, unknown>) => ({ group: "sales@acme.com", connector: "wh", resources, access: "read", rows });
+  assert.throws(
+    () => parsePolicy({ ...base, access: [g(["deals"], { region: "eu", team: "core" }), g(["leads"], { team: "core", region: "eu" })] }, ref),
+    /already has read on wh with the same rows; put the resources in one grant\./,
+  );
+  assert.equal(
+    parsePolicy({ ...base, access: [g(["deals"], { region: "eu", team: "core" }), g(["leads"], { region: "us", team: "core" })] }, ref).grants.length,
+    2,
+  );
+});
+
 test("a rule's field can be a dotted path into nested values; a field really named with a dot wins", () => {
   const cond = { "user.login": { any: ["ana"], fold: true } };
   assert.ok(rowMatches({ user: { login: "Ana" } }, cond));
