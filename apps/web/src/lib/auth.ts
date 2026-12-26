@@ -15,6 +15,7 @@ import { IDP_RECHECK_S, signedInRecently } from "./idp-recheck.ts";
 import { GOOGLE_OIDC_ORIGINS, googleWorkspaceGroups } from "./google-groups.ts";
 import { checkGroupsSource, googleGroupsToken } from "./cloud.ts";
 import { personFromIdToken } from "./idp-userinfo.ts";
+import { GROUPS_LOOKUP_FAILED, readProvisionGroups } from "./provision-groups.ts";
 
 const ENTRA_ORIGIN = "https://login.microsoftonline.com";
 const ENTRA_OIDC_ORIGINS = ["https://graph.microsoft.com"];
@@ -25,7 +26,7 @@ export const NOT_COMPANY_ACCOUNT = "not_company_account";
 /** The sign-in error for someone whose email the IdP says isn't verified. */
 export const EMAIL_NOT_VERIFIED = "email_not_verified";
 
-export { IDP_RECHECK_S };
+export { GROUPS_LOOKUP_FAILED, IDP_RECHECK_S };
 
 /**
  * When the person last signed in at the provider: their newest session, since sessions are only
@@ -150,8 +151,12 @@ function createAuth() {
         provisionUserOnEveryLogin: true,
         async provisionUser({ user, userInfo }) {
           // A failed lookup fails the sign-in: better than silently signing someone in with no access.
-          const raw = lookupGroups ? await lookupGroups(user.email, await policyGroups(pool)) : (userInfo.idpGroups ?? userInfo[idp.groupsClaim] ?? []);
-          const groups = Array.isArray(raw) ? raw.filter((g): g is string => typeof g === "string") : [];
+          // @better-auth/sso doesn't catch provisionUser errors, so redirect back to /sign-in instead of a bare 500.
+          const groups = await readProvisionGroups({
+            baseUrl: env.baseUrl,
+            lookup: async () => (lookupGroups ? lookupGroups(user.email, await policyGroups(pool)) : (userInfo.idpGroups ?? userInfo[idp.groupsClaim] ?? [])),
+            onError: (err) => console.error(`Kuriko couldn't check groups during sign-in: ${err instanceof Error ? err.message : err}`),
+          });
           // Better Auth stores string[] fields as JSON on Postgres.
           // Their picture as the IdP gives it now (OIDC's picture claim; Google and Okta send one), for
           // showing them to others in Kuriko. Only an https address: anything else is left out.
