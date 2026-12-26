@@ -291,8 +291,8 @@ export async function ensureStateStorage(subscription: string, group: string, ac
 }
 
 /** A secret's value, read with the person's own access (for Terraform's write-only inputs and checks; never printed). */
-export async function readSecret(vault: string, name: string): Promise<string> {
-  return (await az(["keyvault", "secret", "show", "--vault-name", vault, "-n", name, "--query", "value", "-o", "tsv"])).replace(/\n$/, "");
+export async function readSecret(vault: string, name: string, deps: AzDeps = {}): Promise<string> {
+  return (await (deps.az ?? az)(["keyvault", "secret", "show", "--vault-name", vault, "-n", name, "--query", "value", "-o", "tsv"])).replace(/\r?\n$/, "");
 }
 
 /**
