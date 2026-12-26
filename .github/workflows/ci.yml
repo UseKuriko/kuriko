@@ -7,6 +7,8 @@
 # up the faster checks. The quickstart job is a newcomer's first five minutes, exactly as README.md
 # tells them: a clean checkout, `npm run try`, then a first tool built, published and opened.
 #
+# The terraform job checks the modules and examples in infra/terraform without a cloud account.
+#
 # The local cloud builds and runs tools with Docker, which every job here has: the unit tests run the
 # adapter contract against it, and the e2e and quickstart jobs open tools it really runs.
 name: CI
@@ -43,6 +45,18 @@ jobs:
       - name: Keep builds away from the runner's metadata service
         run: sudo iptables -I DOCKER-USER -d 169.254.169.254 -j DROP
       - run: npm test
+
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The oldest Terraform the modules say they work with (required_version in their versions.tf).
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.11.0
+          terraform_wrapper: false
+      - run: infra/terraform/check.sh
 
   integration:
     runs-on: ubuntu-latest

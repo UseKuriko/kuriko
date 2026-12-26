@@ -1,4 +1,4 @@
-// Stands in for gcloud, terraform, git and docker when the CLI's tests run it (see harness.ts): each
+// Stands in for gcloud, az, aws, terraform, git and docker when the CLI's tests run it (see harness.ts): each
 // call is written down and answered from the test's scenario (scenario.ts). A call no rule answers
 // fails loudly (exit 97), so a test never passes because the CLI quietly skipped or guessed something.
 import { readFileSync, writeFileSync } from "node:fs";

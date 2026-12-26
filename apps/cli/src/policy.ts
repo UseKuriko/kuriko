@@ -23,6 +23,7 @@ import * as gcp from "./gcp.ts";
 import { chooseWhere, installWhere, isAws, isAzure, isGcp, nameOf, runJobIn, whereFlags, type GcpInstall, type Where } from "./jobs.ts";
 import { offerCommit, ensureUpToDate } from "./gitops.ts";
 import { requireInstallsRoot, shortPath } from "./installs.ts";
+import { checkSecretName } from "./secret.ts";
 import { chooseInstall } from "./status.ts";
 import { inState, loadAnswers } from "./steps.ts";
 import { applyDataSourceSecrets, ownVaultSecrets } from "./azure-secrets.ts";
@@ -380,7 +381,13 @@ export async function policy(mode: "plan" | "apply", opts: PolicyOptions) {
   const moduleGrants = byProject || (isAzure(a) && !ownList);
   const access: SourceAccess = moduleGrants ? { allow: [], disallow: [] } : planned.access;
   if (missing.length) {
-    const names = missing.map((s) => secretLabel(s, store)).join(", ");
+    const own = missing.map((s) => secretLabel(s, store));
+    const names = own.join(", ");
+    // In the install's own store (named by their name alone), kuriko secret set stores them, on any OS. Not
+    // the names it refuses: Kuriko's own (kuriko-*), and full ARNs or paths to secrets kept elsewhere.
+    const cloud = isAzure(a) ? "azure" : isAws(a) ? "aws" : "gcp";
+    if (full && own.every((n) => checkSecretName(n, cloud) === null))
+      throw new Error(`${nameOf(a)} has no secret ${names} yet. Store ${missing.length > 1 ? "each one" : "it"} first (it goes straight to the install's secret store):\n${own.map((n) => `  kuriko secret set ${n} --dir ${full.project}`).join("\n")}`);
     if (isAzure(a)) {
       const [, vault, name] = /^https:\/\/([^.]+)\.vault\.azure\.net\/secrets\/(.+)$/.exec(missing[0]!) ?? [];
       throw new Error(
