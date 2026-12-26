@@ -299,7 +299,7 @@ export function parsePolicy(raw: unknown, secretRef: (name: string) => string): 
       const same = state.grants.filter((x) => x.group === group && x.connector === connector && x.access === g.access);
       const twice = resources.filter((r) => same.some((x) => x.resources.includes(r)));
       if (twice.length) return void problems.push(`${at}: ${groupName(group)} already has ${g.access} on ${connector}: ${twice.join(", ")}. A table can be in one ${g.access} grant per group.`);
-      if (same.some((x) => JSON.stringify(x.rows ?? null) === JSON.stringify(rows.rule ?? null)))
+      if (same.some((x) => JSON.stringify(x.rows ? canonical(x.rows) : null) === JSON.stringify(rows.rule ? canonical(rows.rule) : null)))
         return void problems.push(`${at}: ${groupName(group)} already has ${g.access} on ${connector}${rows.rule ? " with the same rows" : ""}; put the resources in one grant.`);
       state.grants.push({ group, connector, resources: sorted(resources), access: g.access, mask: sorted(mask), ...(rows.rule ? { rows: rows.rule } : {}) });
     });
