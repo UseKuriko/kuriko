@@ -37,6 +37,7 @@ Requires Node 22.18+ (source runs on Node's built-in TypeScript type stripping; 
 npm install
 npm test               # unit tests, adapter contract, and the CLI against a fake cloud (test/cli)
 npm run typecheck
+infra/terraform/check.sh  # Terraform formatting and validity; needs terraform, no cloud account
 
 npm run dev:up         # Keycloak on :8080, Postgres on :54329, the Demo CRM on :4100 (waits until all are ready)
 npm run dev:seed       # the apps' .env files if missing, Kuriko + sign-in schema, dev policy if none yet
