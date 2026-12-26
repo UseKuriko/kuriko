@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CommandError } from "./exec.ts";
-import { isResourceGroup, job, runJob, runLogsQuery, type Az } from "./azure.ts";
+import { isResourceGroup, job, readSecret, runJob, runLogsQuery, type Az } from "./azure.ts";
 
 const at = { cloud: "azure" as const, subscription: "00000000-0000-0000-0000-000000000001", resourceGroup: "kuriko" };
 const APPS = "https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/kuriko/providers/Microsoft.App";
@@ -94,4 +94,16 @@ test("the logs query only ever names an execution", () => {
 test("resource group names", () => {
   for (const ok of ["kuriko", "kuriko-tf-main", "Kuriko_Prod.1", "rg(1)"]) assert.ok(isResourceGroup(ok), ok);
   for (const bad of ["", "a/b", "kuriko.", "a b", "x".repeat(91)]) assert.equal(isResourceGroup(bad), false, bad);
+});
+
+test("readSecret strips a single LF or CRLF terminator and preserves other whitespace", async () => {
+  let seen: string[] | undefined;
+  const azWith = (out: string): Az => async (args) => {
+    seen = args;
+    return out;
+  };
+  assert.equal(await readSecret("my-vault", "kuriko-release-token", { az: azWith("secret-value\r\n") }), "secret-value");
+  assert.deepEqual(seen, ["keyvault", "secret", "show", "--vault-name", "my-vault", "-n", "kuriko-release-token", "--query", "value", "-o", "tsv"]);
+  assert.equal(await readSecret("my-vault", "kuriko-release-token", { az: azWith("secret-value\n") }), "secret-value");
+  assert.equal(await readSecret("my-vault", "kuriko-release-token", { az: azWith("secret-value \r\n") }), "secret-value ");
 });
