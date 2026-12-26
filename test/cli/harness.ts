@@ -1,4 +1,4 @@
-// Runs the real kuriko CLI against a fake cloud: gcloud, terraform, git and docker are fake-cloud.ts,
+// Runs the real kuriko CLI against a fake cloud: gcloud, az, aws, terraform, git and docker are fake-cloud.ts,
 // first on PATH, and its own fetches are fake-fetch.ts, all answering from each test's scenario and
 // writing down every call. Nothing here can reach Google, Kuriko's services, Terraform state or a repo.
 import { spawn } from "node:child_process";
@@ -11,7 +11,7 @@ import type { Call, Rule } from "./scenario.ts";
 
 const FAKE = fileURLToPath(new URL("./fake-cloud.ts", import.meta.url));
 const ENTRY = fileURLToPath(new URL("./as-release.ts", import.meta.url));
-export const PROGRAMS = ["gcloud", "terraform", "git", "docker"] as const;
+export const PROGRAMS = ["gcloud", "az", "aws", "terraform", "git", "docker"] as const;
 
 export const answers = (over: Partial<Answers> = {}): Answers => ({
   host: "gcp",

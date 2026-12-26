@@ -36,9 +36,9 @@ export function loadAnswers(dir: string, opts: { azure?: boolean; aws?: boolean 
     throw new Error(`${dir} has no ${ANSWERS}, so it wasn't made by kuriko install. Upgrade it by hand (terraform apply).`);
   }
   if (a.host === "azure" && !opts.azure)
-    throw new Error(`${a.project} is in Azure, where this command doesn't work yet. On Azure: kuriko install, policy, migrate and addresses.`);
+    throw new Error(`${a.project} is in Azure, where this command doesn't work yet. On Azure: kuriko install, policy, migrate, addresses and secret set.`);
   if (a.host === "aws") {
-    if (!opts.aws) throw new Error(`${a.project} is in AWS, where this command doesn't work yet. On AWS: kuriko install, upgrade, destroy, policy, migrate and secrets.`);
+    if (!opts.aws) throw new Error(`${a.project} is in AWS, where this command doesn't work yet. On AWS: kuriko install, upgrade, destroy, policy, migrate, secrets and secret set.`);
     // Its names go into aws's arguments and Terraform, so they're held to AWS's rules.
     const w = a.aws;
     if (!w || !aws.isPrefix(a.project) || !aws.isAwsRegion(a.region) || !/^\d{12}$/.test(w.account) || w.stateBucket !== awsStateBucket(a.project, w.account, a.region) || !/^[A-Z0-9]{1,32}$/.test(w.zones?.web ?? "") || !/^[A-Z0-9]{1,32}$/.test(w.zones?.tools ?? ""))
