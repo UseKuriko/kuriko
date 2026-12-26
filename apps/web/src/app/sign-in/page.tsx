@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { EMAIL_NOT_VERIFIED, NOT_COMPANY_ACCOUNT } from "@/lib/auth.ts";
+import { EMAIL_NOT_VERIFIED, GROUPS_LOOKUP_FAILED, NOT_COMPANY_ACCOUNT } from "@/lib/auth.ts";
 import { env } from "@/lib/env.ts";
 import { KurikoLogo, ScribbleShapes, WriteOn } from "@/components/brand.tsx";
 import { ShieldCheck } from "@/components/ui.tsx";
@@ -26,6 +26,7 @@ const ERRORS: Record<string, string> = {
   invalid_callback: "Sign-in couldn't finish. Try again.",
   [EMAIL_NOT_VERIFIED]: "Your sign-in provider says this email address isn't verified. Verify it there, then sign in again.",
   [NOT_COMPANY_ACCOUNT]: "Kuriko is only for your company's own accounts. Sign in with your work account, or ask your Kuriko admin.",
+  [GROUPS_LOOKUP_FAILED]: "Kuriko couldn't check your groups. Try again, or ask your Kuriko admin if it keeps happening.",
 };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
