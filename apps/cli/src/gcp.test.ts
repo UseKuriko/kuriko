@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CommandError } from "./exec.ts";
-import { isBillingQuota } from "./gcp.ts";
+import { datasetAccess, groupMembership, isBillingQuota } from "./gcp.ts";
 
 test("Google's 'billing quota exceeded' is recognised (as gcloud printed it in a real install), other failures aren't", () => {
   const real = `ERROR: (gcloud.billing.projects.link) FAILED_PRECONDITION: Precondition check failed.
@@ -11,4 +11,150 @@ test("Google's 'billing quota exceeded' is recognised (as gcloud printed it in a
   assert.equal(isBillingQuota(new CommandError("gcloud billing", 1, real)), true);
   assert.equal(isBillingQuota(new CommandError("gcloud billing", 1, "ERROR: PERMISSION_DENIED: The caller does not have permission")), false);
   assert.equal(isBillingQuota(new Error("Cloud billing quota exceeded")), false); // only gcloud's own failures
+});
+
+test("datasetAccess follows groupByEmail, group IAM members, and project IAM groups", async () => {
+  const gw = "kuriko-gateway@install-proj.iam.gserviceaccount.com";
+  const checked: [string, string, string][] = [];
+  const inGroup = (expected: Record<string, "member" | "not-member" | "unknown">) =>
+    async (quotaProject: string, group: string, email: string) => {
+      checked.push([quotaProject, group, email]);
+      return expected[group] ?? "not-member";
+    };
+
+  // groupByEmail on the dataset, cross-project quota billed to the install project.
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      quotaProject: "install-proj",
+      dataset: async () => ({ status: 200, body: { access: [{ role: "READER", groupByEmail: "Data-Readers@Acme.com" }] } }),
+      projectIam: async () => ({ bindings: [] }),
+      inGroup: inGroup({ "data-readers@acme.com": "member" }),
+    }),
+    "readable",
+  );
+  assert.deepEqual(checked, [["install-proj", "data-readers@acme.com", gw]]);
+
+  // iamMember group: on the dataset.
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({ status: 200, body: { access: [{ role: "roles/bigquery.dataViewer", iamMember: "group:bq@acme.com" }] } }),
+      projectIam: async () => ({ bindings: [] }),
+      inGroup: inGroup({ "bq@acme.com": "member" }),
+    }),
+    "readable",
+  );
+
+  // group: on project IAM (unconditional).
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({ status: 200, body: { access: [] } }),
+      projectIam: async () => ({
+        bindings: [
+          { role: "roles/bigquery.dataViewer", members: ["group:cond@acme.com"], condition: { expression: "true" } },
+          { role: "roles/viewer", members: ["group:viewers@acme.com"] },
+        ],
+      }),
+      inGroup: inGroup({ "cond@acme.com": "member", "viewers@acme.com": "member" }),
+    }),
+    "readable",
+  );
+
+  // When a group can't be checked (e.g. 403), report unknown unless another group grants access.
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({ status: 200, body: { access: [{ role: "READER", groupByEmail: "secret@acme.com" }] } }),
+      projectIam: async () => ({ bindings: [] }),
+      inGroup: inGroup({ "secret@acme.com": "unknown" }),
+    }),
+    "unknown",
+  );
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({
+        status: 200,
+        body: { access: [{ role: "READER", groupByEmail: "secret@acme.com" }, { role: "READER", groupByEmail: "ok@acme.com" }] },
+      }),
+      projectIam: async () => ({ bindings: [] }),
+      inGroup: inGroup({ "secret@acme.com": "unknown", "ok@acme.com": "member" }),
+    }),
+    "readable",
+  );
+
+  // Non-matching group across dataset and project IAM stays not-readable (and deduplicates).
+  checked.length = 0;
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({ status: 200, body: { access: [{ role: "READER", groupByEmail: "Other@acme.com" }] } }),
+      projectIam: async () => ({ bindings: [{ role: "roles/viewer", members: ["group:other@acme.com"] }] }),
+      inGroup: inGroup({ "other@acme.com": "not-member" }),
+    }),
+    "not-readable",
+  );
+  assert.deepEqual(checked, [["data-proj", "other@acme.com", gw]]);
+
+  // Direct match skips Cloud Identity lookups completely.
+  checked.length = 0;
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({
+        status: 200,
+        body: { access: [{ role: "READER", userByEmail: gw.toUpperCase() }, { role: "READER", groupByEmail: "skip@acme.com" }] },
+      }),
+      projectIam: async () => ({ bindings: [] }),
+      inGroup: inGroup({}),
+    }),
+    "readable",
+  );
+  assert.deepEqual(checked, []);
+
+  // Conditional-only group does not trigger a lookup or grant access.
+  checked.length = 0;
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({ status: 200, body: { access: [] } }),
+      projectIam: async () => ({ bindings: [{ role: "roles/viewer", members: ["group:cond@acme.com"], condition: { expression: "true" } }] }),
+      inGroup: inGroup({ "cond@acme.com": "member" }),
+    }),
+    "not-readable",
+  );
+  assert.deepEqual(checked, []);
+
+  // A thrown Cloud Identity error falls back to unknown instead of crashing policy plan.
+  assert.equal(
+    await datasetAccess("data-proj", "analytics", gw, {
+      dataset: async () => ({ status: 200, body: { access: [{ role: "READER", groupByEmail: "boom@acme.com" }] } }),
+      projectIam: async () => ({ bindings: [] }),
+      inGroup: async () => {
+        throw new Error("Cloud Identity disabled");
+      },
+    }),
+    "unknown",
+  );
+});
+
+test("groupMembership paginates transitive memberships and treats missing/denied responses as unknown", async () => {
+  const gw = "kuriko-gateway@install-proj.iam.gserviceaccount.com";
+  const pages: (string | undefined)[] = [];
+  const fakeRead = async <T>(_project: string, path: string, params: Record<string, string>): Promise<T | null> => {
+    if (path === "groups:lookup") return { name: "groups/123" } as T;
+    pages.push(params.pageToken);
+    if (!params.pageToken) {
+      return { memberships: [{ preferredMemberKey: [{ id: "alice@acme.com" }] }], nextPageToken: "p2" } as T;
+    }
+    return { memberships: [{ preferredMemberKey: [{ id: gw.toUpperCase() }] }] } as T;
+  };
+  assert.equal(await groupMembership("install-proj", "data@acme.com", gw, fakeRead), "member");
+  assert.deepEqual(pages, [undefined, "p2"]);
+
+  assert.equal(await groupMembership("install-proj", "missing@acme.com", gw, async () => null), "unknown");
+  assert.equal(
+    await groupMembership("install-proj", "hidden@acme.com", gw, async <T>(_p: string, path: string) =>
+      (path === "groups:lookup" ? { name: "groups/456" } : null) as T | null),
+    "unknown",
+  );
+  assert.equal(
+    await groupMembership("install-proj", "empty@acme.com", gw, async <T>(_p: string, path: string) =>
+      (path === "groups:lookup" ? { name: "groups/789" } : { memberships: [] }) as T | null),
+    "not-member",
+  );
 });
