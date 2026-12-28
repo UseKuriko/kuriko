@@ -250,7 +250,7 @@ export function createServer(p: Principal, { sql, connectors, cloud, publicUrl, 
     {
       description:
         'Data sources and resources you can access. Anything not listed is out of your scope. Resource "*" means every table of that database or dataset. ' +
-        "perPerson sources are read with each person's own connected account. takesNewRows: add() works on it; changesRows: update(id, patch); removesRows: remove(id). fields: the plain names its rows have. params: values the resource needs, passed as " +
+        "perPerson sources are read with each person's own connected account. oneRecord: list() gives the one record (e.g. an account by its id) as a single row; takesNewRows: add() works on it; changesRows: update(id, patch); removesRows: remove(id). fields: the plain names its rows have. params: values the resource needs, passed as " +
         "kuriko.data(connector, resource, { name: value }) in a tool or params in query_data (listNeeds and addNeeds say which, api shows the source's own call).",
     },
     async () => {
