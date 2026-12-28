@@ -37,13 +37,28 @@ export async function useDbPassword(a: AzureInstall) {
 }
 
 /** Sets the module's data_source_secrets to `list`, in the answers and main.tf, and applies what it feeds. */
-export async function applyDataSourceSecrets(dir: string, a: AzureInstall, list: DataSourceSecret[]) {
+export async function applyDataSourceSecrets(
+  dir: string,
+  a: AzureInstall,
+  list: DataSourceSecret[],
+  deps: { usePassword?: (a: AzureInstall) => Promise<void>; apply?: (dir: string) => Promise<void> } = {},
+) {
+  await (deps.usePassword ?? useDbPassword)(a);
   const main = join(dir, "main.tf");
-  const before = readFileSync(main, "utf8");
-  writeFileSync(main, withDataSourceSecrets(before, list));
+  const before = { main: readFileSync(main, "utf8"), list: a.azure.dataSourceSecrets };
+  writeFileSync(main, withDataSourceSecrets(before.main, list));
   a.azure.dataSourceSecrets = list;
   save(dir, a);
-  await useDbPassword(a);
-  await run("terraform", ["init", "-input=false"], { cwd: dir });
-  await applyPlan(dir, "policy-secrets", SECRET_TARGETS);
+  try {
+    await (deps.apply ?? (async (cwd) => {
+      await run("terraform", ["init", "-input=false"], { cwd });
+      await applyPlan(cwd, "policy-secrets", SECRET_TARGETS);
+    }))(dir);
+  } catch (e) {
+    // Not applied: the folder goes back to saying what the install has.
+    writeFileSync(main, before.main);
+    a.azure.dataSourceSecrets = before.list;
+    save(dir, a);
+    throw e;
+  }
 }
