@@ -207,3 +207,27 @@ test("update, remove and item: each to its own path under base_url, a 204 is fin
   // A read still needs JSON.
   await assert.rejects(createJsonApi("HubSpot", cfg({ contacts: r }), { secret: "s" }, empty.f).item("contacts", r), /didn't answer \/v1\/contacts\/42 with JSON/);
 });
+
+test("one record: an object with no list in it is one row; with lists in it, record: true says it's one", async () => {
+  const account = { id: 7, status: "open", balance: { current: 120 } };
+  const r = { path: "/accounts/7" };
+  const one = await createJsonApi("Acme", cfg({ a: r }), { secret: "s" }, fake(() => Response.json(account)).f).list("a", r);
+  assert.deepEqual(one, { rows: [account], more: false });
+  // Under rows too, and fields name its values as usual.
+  const at = { path: "/accounts/7", rows: "data", fields: { id: "id", current: "balance.current" } };
+  const named = await createJsonApi("Acme", cfg({ a: at }), { secret: "s" }, fake(() => Response.json({ data: account })).f).list("a", at);
+  assert.deepEqual(named.rows, [{ id: 7, current: 120 }]);
+
+  // A record with lists in it looks like a list's wrapper: refused, saying both ways out...
+  const withCards = { ...account, cards: [{ last4: "4242" }] };
+  const said = (res: () => Response, x: typeof r & { record?: boolean }) => createJsonApi("Acme", cfg({ a: x }), { secret: "s" }, fake(res).f).list("a", x);
+  await assert.rejects(said(() => Response.json(withCards), r), /has a list at cards\. If that's the rows, set rows: cards in policy\.yaml; if the answer is one record, set record: true/);
+  // ...and read as one row with record: true.
+  assert.deepEqual((await said(() => Response.json(withCards), { ...r, record: true })).rows, [withCards]);
+  // A row rule still decides whether the person sees it.
+  const theirs = await createJsonApi("Acme", cfg({ a: r }), { secret: "s" }, fake(() => Response.json(account)).f).list("a", r, [{ status: { any: ["closed"], fold: false } }]);
+  assert.deepEqual(theirs.rows, []);
+  // GraphQL's errors-only answer is still an error, not a row.
+  await assert.rejects(said(() => Response.json({ errors: [{ message: "nope" }] }), r), /nope/);
+  await assert.rejects(said(() => Response.json({ errors: [{ message: "nope" }] }), { ...r, record: true }), /nope/);
+});

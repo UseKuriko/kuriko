@@ -17,6 +17,15 @@
 //         rows: data.issues.nodes
 //         next: { cursor: data.issues.pageInfo.endCursor, more: data.issues.pageInfo.hasNextPage, body: variables.after }
 //
+// A resource can be one record rather than a list, e.g. an account looked up by its id (params gives
+// the id's pattern; a tool passes it). An answer that's an object with no lists in it reads as one row
+// as it is; say record: true when the record has lists in it, which a list's wrapper also has:
+//
+//       account:
+//         path: /accounts/{id}
+//         record: true
+//         params: { id: "[0-9]{1,20}" }
+//
 // A resource that takes new rows says how, under add (always a POST under base_url):
 //
 //       contacts:
@@ -111,6 +120,12 @@ export interface ApiResource {
   body?: unknown;
   /** Where the list of rows is in the answer (dotted, e.g. data.items); missing: the answer is the list. */
   rows?: string;
+  /**
+   * The answer (or what rows points to) is one record, not a list: it's read as one row. An answer
+   * that's an object with no lists in it reads as one row without this; a record that has lists in it
+   * (an account with its cards) needs it, since that's also how a list's wrapper looks.
+   */
+  record?: boolean;
   next?: ApiPaging;
   /** Present when the resource takes new rows (so a write grant is allowed). */
   add?: ApiWrite;
@@ -208,6 +223,8 @@ export const takesWrites = (r: ApiResource) => !!(r.add || r.update || r.remove)
 export function describeApiResource(r: ApiResource | undefined) {
   if (!r) return {};
   return {
+    // list() then gives one row: the record (an account looked up by its id).
+    ...(r.record && { oneRecord: true }),
     ...(r.add && { takesNewRows: true }),
     ...(r.update && { changesRows: true }),
     ...(r.remove && { removesRows: true }),
@@ -377,7 +394,7 @@ export function checkApi(c: Record<string, unknown>, at: string, perPerson: bool
         problems.push(`${rat} should be a path (e.g. /v1/contacts), or settings with a path.`);
         continue;
       }
-      for (const k of Object.keys(spec)) if (!["path", "method", "body", "rows", "next", "add", "item", "update", "remove", "params", "fields"].includes(k)) problems.push(`${rat}: unknown setting "${k}".`);
+      for (const k of Object.keys(spec)) if (!["path", "method", "body", "rows", "record", "next", "add", "item", "update", "remove", "params", "fields"].includes(k)) problems.push(`${rat}: unknown setting "${k}".`);
       const out: ApiResource = { path: "" };
       const path = checkPath(spec.path, config.base_url, rat, "/crm/v3/objects/contacts?limit=100", problems);
       if (path) out.path = path;
@@ -396,6 +413,11 @@ export function checkApi(c: Record<string, unknown>, at: string, perPerson: bool
       if (spec.rows !== undefined) {
         if (typeof spec.rows !== "string" || !DOTTED.test(spec.rows)) problems.push(`${rat}: rows should say where the list is in the answer, e.g. results or data.items.`);
         else out.rows = spec.rows;
+      }
+      if (spec.record !== undefined) {
+        if (typeof spec.record !== "boolean") problems.push(`${rat}: record should be true (the answer is one record, e.g. GET /accounts/{id}) or left out.`);
+        else if (spec.record && spec.next !== undefined) problems.push(`${rat}: a record is one row, so it has no next page. Leave out next or record.`);
+        else if (spec.record) out.record = true;
       }
       if (spec.next !== undefined) {
         const next = checkPaging(spec.next, `${rat}.next`, out.method === "POST", problems);

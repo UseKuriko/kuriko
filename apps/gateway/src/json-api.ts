@@ -95,17 +95,39 @@ export function createJsonApi(name: string, cfg: ApiConfig, cred: ApiCredential,
   /**
    * The rows in one answer. Each is an object; anything else is put in { value }. With fields, each
    * is only those fields, named as the resource says, before any row rule or mask sees it.
+   * An answer that's one object (GET /accounts/{id}) is one row. One with a list inside it is one row
+   * only with record: true; without it, it's most likely a list's wrapper that rows should point to,
+   * so it's refused, saying which, rather than read as a single row.
    */
   function rowsOf(r: ApiResource, out: unknown, resource: string): Row[] {
-    const list = pick(out, r.rows);
+    const found = pick(out, r.rows);
+    const object = found && typeof found === "object" && !Array.isArray(found) ? (found as Record<string, unknown>) : null;
+    if (object && (r.record || !wrapsList(object))) {
+      // GraphQL answers 200 with errors and no data: an error, even where the answer is a record.
+      const errors = pick(out, "errors");
+      if (Array.isArray(errors) && errors.length) throw new ApiError(400, `${name}: ${message(out, 400)}`);
+      return [mapFields(object as Row, r.fields) as Row];
+    }
+    const list = found;
     if (!Array.isArray(list)) {
       // GraphQL answers 200 with errors and no data.
       const errors = pick(out, "errors");
       if (Array.isArray(errors) && errors.length) throw new ApiError(400, `${name}: ${message(out, 400)}`);
       const keys = out && typeof out === "object" ? Object.keys(out).slice(0, 12).join(", ") : typeof out;
-      throw new ApiError(502, `${name}'s answer for ${resource} has no list at ${r.rows ?? "the top"} (it has: ${keys}). Fix rows in policy.yaml.`);
+      const inner = object && Object.keys(object).find((k) => Array.isArray(object[k]));
+      throw new ApiError(
+        502,
+        inner
+          ? `${name}'s answer for ${resource} has a list at ${inner}${r.rows ? ` (inside ${r.rows})` : ""}. If that's the rows, set rows: ${r.rows ? `${r.rows}.` : ""}${inner} in policy.yaml; if the answer is one record, set record: true.`
+          : `${name}'s answer for ${resource} has no list at ${r.rows ?? "the top"} (it has: ${keys}). Fix rows in policy.yaml.`,
+      );
     }
     return list.map((x) => mapFields(x && typeof x === "object" && !Array.isArray(x) ? (x as Row) : { value: x }, r.fields) as Row);
+  }
+
+  /** An object with a list in it, at its top: a list's wrapper ({ data: [...] }) more than a record. */
+  function wrapsList(o: Record<string, unknown>) {
+    return Object.values(o).some(Array.isArray);
   }
 
   return {

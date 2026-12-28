@@ -319,3 +319,13 @@ test("an id fills {id} encoded and must match its pattern, so it can't reach ano
   assert.deepEqual(bindParams(r, { id: "ab-12" }, "remove"), { resource: { ...r, remove: { path: "/c/ab-12" } } });
   for (const id of ["../admin", "a/b", "a?x=1", "a#b", "%2e%2e", ""]) assert.ok("problem" in bindParams(r, { id }, "update"), id);
 });
+
+test("record: a resource can be one record (GET /accounts/{id}), read as one row; it has no next page", () => {
+  const [c] = parse({ base_url: "https://api.acme.com", secret: "k", resources: { account: { path: "/accounts/{id}", record: true, params: { id: "[0-9]{1,20}" } } } }).connectors;
+  assert.equal((c!.config as unknown as ApiConfig).resources.account!.record, true);
+  assert.deepEqual(describeApiResource((c!.config as unknown as ApiConfig).resources.account), {
+    oneRecord: true, params: { id: "[0-9]{1,20}" }, listNeeds: ["id"], api: { list: "GET /accounts/{id}" },
+  });
+  assert.throws(() => parse({ base_url: "https://api.acme.com", secret: "k", resources: { account: { path: "/accounts", record: "yes" } } }), /record should be true/);
+  assert.throws(() => parse({ base_url: "https://api.acme.com", secret: "k", resources: { account: { path: "/accounts", record: true, next: "link" } } }), /a record is one row, so it has no next page/);
+});
