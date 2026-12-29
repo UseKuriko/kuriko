@@ -294,47 +294,86 @@ export async function addMember(projectId: string, group: string, member: string
   return "added";
 }
 
+type IdentityRead = <T>(projectId: string, path: string, params: Record<string, string>) => Promise<T | null>;
+
+/**
+ * Checks whether `member` belongs to `groupName` (`groups/{id}`): tries transitive search first
+ * (follows nested groups on Workspace Enterprise / Cloud Identity Premium), and falls back to
+ * listing direct memberships (`view=FULL`) when transitive search returns 403/404.
+ * On the fallback path, a missing direct match with any nested `GROUP` returns `"unknown"`.
+ */
+async function membershipIn(
+  projectId: string,
+  groupName: string,
+  member: string,
+  read: IdentityRead,
+): Promise<"member" | "not-member" | "unknown"> {
+  const target = member.toLowerCase();
+  let page = "";
+  let transitive = true;
+  do {
+    const body = await read<{ memberships?: { preferredMemberKey?: { id?: string }[] }[]; nextPageToken?: string }>(
+      projectId,
+      `${groupName}/memberships:searchTransitiveMemberships`,
+      { pageSize: "500", ...(page ? { pageToken: page } : {}) },
+    );
+    if (!body) {
+      transitive = false;
+      break;
+    }
+    if (body.memberships?.some((m) => m.preferredMemberKey?.some((k) => k.id?.toLowerCase() === target))) return "member";
+    page = body.nextPageToken ?? "";
+  } while (page);
+  if (transitive) return "not-member";
+
+  // Transitive search requires Workspace Enterprise / Cloud Identity Premium; list direct members instead.
+  let hasNestedGroup = false;
+  page = "";
+  do {
+    const body = await read<{ memberships?: { preferredMemberKey?: { id?: string }; type?: string }[]; nextPageToken?: string }>(
+      projectId,
+      `${groupName}/memberships`,
+      { view: "FULL", pageSize: "500", ...(page ? { pageToken: page } : {}) },
+    );
+    if (!body) return "unknown";
+    for (const m of body.memberships ?? []) {
+      if (m.preferredMemberKey?.id?.toLowerCase() === target) return "member";
+      if (m.type === "GROUP") hasNestedGroup = true;
+    }
+    page = body.nextPageToken ?? "";
+  } while (page);
+  return hasNestedGroup ? "unknown" : "not-member";
+}
+
 /**
  * Whether `member` is in `group` (directly or through nested groups), via Cloud Identity.
- * `unknown`: the group or its members couldn't be checked (for example, a 403 or 404).
+ * Falls back to direct memberships when transitive search is unavailable (e.g. non-Enterprise plans).
+ * `unknown`: the group or its effective members couldn't be determined.
  */
 export async function groupMembership(
   projectId: string,
   group: string,
   member: string,
-  read: <T>(projectId: string, path: string, params: Record<string, string>) => Promise<T | null> = identity,
+  read: IdentityRead = identity,
 ): Promise<"member" | "not-member" | "unknown"> {
   const found = await read<{ name?: string }>(projectId, "groups:lookup", { "groupKey.id": group });
   if (!found?.name) return "unknown";
-  let page = "";
-  do {
-    const body = await read<{ memberships?: { preferredMemberKey?: { id?: string }[] }[]; nextPageToken?: string }>(
-      projectId,
-      `${found.name}/memberships:searchTransitiveMemberships`,
-      { pageSize: "500", ...(page ? { pageToken: page } : {}) },
-    );
-    if (!body) return "unknown";
-    if (body.memberships?.some((m) => m.preferredMemberKey?.some((k) => k.id?.toLowerCase() === member.toLowerCase()))) return "member";
-    page = body.nextPageToken ?? "";
-  } while (page);
-  return "not-member";
+  return membershipIn(projectId, found.name, member, read);
 }
 
-/** Whether a group exists, and whether `member` is in it (directly or through nested groups). */
-export async function groupStatus(projectId: string, group: string, member: string): Promise<{ exists: boolean; isMember: boolean }> {
-  const found = await identity<{ name?: string }>(projectId, "groups:lookup", { "groupKey.id": group });
+/**
+ * Whether a group exists, and whether `member` is in it (directly, or through nested groups when
+ * transitive search is available). Falls back to direct memberships when transitive search returns 403/404.
+ */
+export async function groupStatus(
+  projectId: string,
+  group: string,
+  member: string,
+  read: IdentityRead = identity,
+): Promise<{ exists: boolean; isMember: boolean }> {
+  const found = await read<{ name?: string }>(projectId, "groups:lookup", { "groupKey.id": group });
   if (!found?.name) return { exists: false, isMember: false };
-  let page = "";
-  do {
-    const body = await identity<{ memberships?: { preferredMemberKey?: { id?: string }[] }[]; nextPageToken?: string }>(
-      projectId,
-      `${found.name}/memberships:searchTransitiveMemberships`,
-      { pageSize: "500", ...(page ? { pageToken: page } : {}) },
-    );
-    if (body?.memberships?.some((m) => m.preferredMemberKey?.some((k) => k.id?.toLowerCase() === member.toLowerCase()))) return { exists: true, isMember: true };
-    page = body?.nextPageToken ?? "";
-  } while (page);
-  return { exists: true, isMember: false };
+  return { exists: true, isMember: (await membershipIn(projectId, found.name, member, read)) === "member" };
 }
 
 // ---------------------------------------------------------------- running a task in the cloud

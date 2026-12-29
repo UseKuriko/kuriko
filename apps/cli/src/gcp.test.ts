@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CommandError } from "./exec.ts";
-import { datasetAccess, groupMembership, isBillingQuota } from "./gcp.ts";
+import { datasetAccess, groupMembership, groupStatus, isBillingQuota } from "./gcp.ts";
 
 test("Google's 'billing quota exceeded' is recognised (as gcloud printed it in a real install), other failures aren't", () => {
   const real = `ERROR: (gcloud.billing.projects.link) FAILED_PRECONDITION: Precondition check failed.
@@ -157,4 +157,67 @@ test("groupMembership paginates transitive memberships and treats missing/denied
       (path === "groups:lookup" ? { name: "groups/789" } : { memberships: [] }) as T | null),
     "not-member",
   );
+});
+
+test("groupMembership and groupStatus fall back to direct memberships when transitive search is unavailable", async () => {
+  const gw = "kuriko-gateway@install-proj.iam.gserviceaccount.com";
+  const makeRead = (listPages: Record<string, { memberships?: { preferredMemberKey?: { id?: string }; type?: string }[]; nextPageToken?: string } | null>) => {
+    const calls: { path: string; params: Record<string, string> }[] = [];
+    const read = async <T>(_project: string, path: string, params: Record<string, string>): Promise<T | null> => {
+      calls.push({ path, params });
+      if (path === "groups:lookup") return { name: "groups/123" } as T;
+      if (path.endsWith(":searchTransitiveMemberships")) return null;
+      if (path.endsWith("/memberships")) return (listPages[params.pageToken ?? ""] ?? null) as T | null;
+      return null;
+    };
+    return { calls, read };
+  };
+
+  // Direct member found on page 2, even when page 1 contains a nested group.
+  const direct = makeRead({
+    "": { memberships: [{ preferredMemberKey: { id: "nested@acme.com" }, type: "GROUP" }], nextPageToken: "p2" },
+    p2: { memberships: [{ preferredMemberKey: { id: gw.toUpperCase() }, type: "SERVICE_ACCOUNT" }] },
+  });
+  assert.equal(await groupMembership("install-proj", "data@acme.com", gw, direct.read), "member");
+  assert.deepEqual(direct.calls.map((c) => [c.path, c.params]), [
+    ["groups:lookup", { "groupKey.id": "data@acme.com" }],
+    ["groups/123/memberships:searchTransitiveMemberships", { pageSize: "500" }],
+    ["groups/123/memberships", { view: "FULL", pageSize: "500" }],
+    ["groups/123/memberships", { view: "FULL", pageSize: "500", pageToken: "p2" }],
+  ]);
+
+  // groupStatus reuses the same fallback for direct members.
+  const directStatus = makeRead({
+    "": { memberships: [{ preferredMemberKey: { id: "admin@acme.com" }, type: "USER" }] },
+  });
+  assert.deepEqual(await groupStatus("install-proj", "admins@acme.com", "admin@acme.com", directStatus.read), { exists: true, isMember: true });
+
+  // Not found directly and a nested group exists -> unknown (cannot tell without transitive search).
+  const nested = makeRead({
+    "": { memberships: [{ preferredMemberKey: { id: "nested@acme.com" }, type: "GROUP" }] },
+  });
+  assert.equal(await groupMembership("install-proj", "data@acme.com", gw, nested.read), "unknown");
+
+  // Not found directly and no nested groups -> not-member.
+  const flat = makeRead({
+    "": { memberships: [{ preferredMemberKey: { id: "alice@acme.com" }, type: "USER" }] },
+  });
+  assert.equal(await groupMembership("install-proj", "data@acme.com", gw, flat.read), "not-member");
+
+  // Direct list also denied -> unknown.
+  const denied = makeRead({ "": null });
+  assert.equal(await groupMembership("install-proj", "data@acme.com", gw, denied.read), "unknown");
+
+  // Transitive search denied on page 2 falls back to direct list.
+  const p2Denied = async <T>(_p: string, path: string, params: Record<string, string>): Promise<T | null> => {
+    if (path === "groups:lookup") return { name: "groups/123" } as T;
+    if (path.endsWith(":searchTransitiveMemberships")) {
+      return (params.pageToken ? null : { memberships: [], nextPageToken: "t2" }) as T | null;
+    }
+    if (path.endsWith("/memberships")) {
+      return { memberships: [{ preferredMemberKey: { id: gw }, type: "SERVICE_ACCOUNT" }] } as T;
+    }
+    return null;
+  };
+  assert.equal(await groupMembership("install-proj", "data@acme.com", gw, p2Denied), "member");
 });
