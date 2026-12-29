@@ -583,7 +583,7 @@ async function datasetAccess(a: GcpInstall, have: PolicyState, want: PolicyState
   const wanted = datasetsOf(want, a.project);
   const out: DatasetAccess = { waiting: [], unknown: [], unused: datasetsOf(have, a.project).filter((d) => !wanted.includes(d)) };
   for (const d of wanted) {
-    const state = await gcp.datasetAccess(...splitDataset(d), gatewayEmail(a));
+    const state = await gcp.datasetAccess(...splitDataset(d), gatewayEmail(a), { quotaProject: a.project });
     if (state === "missing") throw new Error(`BigQuery has no dataset ${d} (or your account can't see it). Check the dataset in ${POLICY_FILE}.`);
     if (state === "not-readable") out.waiting.push(d);
     if (state === "unknown") out.unknown.push(d);
