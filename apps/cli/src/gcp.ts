@@ -294,6 +294,32 @@ export async function addMember(projectId: string, group: string, member: string
   return "added";
 }
 
+/**
+ * Whether `member` is in `group` (directly or through nested groups), via Cloud Identity.
+ * `unknown`: the group or its members couldn't be checked (for example, a 403 or 404).
+ */
+export async function groupMembership(
+  projectId: string,
+  group: string,
+  member: string,
+  read: <T>(projectId: string, path: string, params: Record<string, string>) => Promise<T | null> = identity,
+): Promise<"member" | "not-member" | "unknown"> {
+  const found = await read<{ name?: string }>(projectId, "groups:lookup", { "groupKey.id": group });
+  if (!found?.name) return "unknown";
+  let page = "";
+  do {
+    const body = await read<{ memberships?: { preferredMemberKey?: { id?: string }[] }[]; nextPageToken?: string }>(
+      projectId,
+      `${found.name}/memberships:searchTransitiveMemberships`,
+      { pageSize: "500", ...(page ? { pageToken: page } : {}) },
+    );
+    if (!body) return "unknown";
+    if (body.memberships?.some((m) => m.preferredMemberKey?.some((k) => k.id?.toLowerCase() === member.toLowerCase()))) return "member";
+    page = body.nextPageToken ?? "";
+  } while (page);
+  return "not-member";
+}
+
 /** Whether a group exists, and whether `member` is in it (directly or through nested groups). */
 export async function groupStatus(projectId: string, group: string, member: string): Promise<{ exists: boolean; isMember: boolean }> {
   const found = await identity<{ name?: string }>(projectId, "groups:lookup", { "groupKey.id": group });
@@ -521,14 +547,31 @@ export async function listDatasets(project: string): Promise<{ id: string; locat
 const DATASET_READ = new Set(["READER", "WRITER", "OWNER", "roles/bigquery.dataViewer", "roles/bigquery.dataEditor", "roles/bigquery.dataOwner", "roles/bigquery.admin"]);
 const PROJECT_READ = new Set(["roles/bigquery.dataViewer", "roles/bigquery.dataEditor", "roles/bigquery.dataOwner", "roles/bigquery.admin", "roles/viewer", "roles/editor", "roles/owner"]);
 
+export interface DatasetAccessDeps {
+  /** Install project charged for Cloud Identity lookups (defaults to the dataset's project). */
+  quotaProject?: string;
+  dataset?: (project: string, dataset: string) => Promise<{ status: number; body: { access?: DatasetAccess[] } }>;
+  projectIam?: (project: string) => Promise<{ bindings?: { role: string; members?: string[]; condition?: unknown }[] } | null>;
+  inGroup?: (quotaProject: string, group: string, email: string) => Promise<"member" | "not-member" | "unknown">;
+}
+
+const groupFromIam = (member: string | undefined) => (member && /^group:/i.test(member) ? member.slice(6).toLowerCase() : null);
+
 /**
  * Whether `email` (a service account) can read the dataset: through the dataset's own access list
- * (as Terraform's google_bigquery_dataset_iam_member or access blocks set it), the project's IAM, or
- * because the dataset is public. Groups aren't followed. `unknown`: the admin can't see enough to say.
+ * (as Terraform's google_bigquery_dataset_iam_member or access blocks set it), the project's IAM,
+ * a group granted either one (followed through Cloud Identity), or because the dataset is public.
+ * `unknown`: the admin can't see enough to say.
  */
-export async function datasetAccess(project: string, dataset: string, email: string): Promise<"readable" | "not-readable" | "unknown" | "missing"> {
+export async function datasetAccess(
+  project: string,
+  dataset: string,
+  email: string,
+  deps: DatasetAccessDeps = {},
+): Promise<"readable" | "not-readable" | "unknown" | "missing"> {
   const member = `serviceAccount:${email}`;
-  const d = await bigquery<{ access?: DatasetAccess[] }>(`projects/${encodeURIComponent(project)}/datasets/${encodeURIComponent(dataset)}`);
+  const groups = new Set<string>();
+  const d = await (deps.dataset ?? ((p, ds) => bigquery<{ access?: DatasetAccess[] }>(`projects/${encodeURIComponent(p)}/datasets/${encodeURIComponent(ds)}`)))(project, dataset);
   if (d.status === 404) return "missing";
   if (d.status === 200) {
     const entries = d.body.access ?? [];
@@ -536,8 +579,32 @@ export async function datasetAccess(project: string, dataset: string, email: str
       a.userByEmail?.toLowerCase() === email.toLowerCase() || a.iamMember === member ||
       a.specialGroup === "allAuthenticatedUsers" || a.iamMember === "allAuthenticatedUsers" || a.iamMember === "allUsers";
     if (entries.some((a) => named(a) && DATASET_READ.has(a.role ?? ""))) return "readable";
+    for (const a of entries) {
+      if (!DATASET_READ.has(a.role ?? "")) continue;
+      const g = a.groupByEmail?.toLowerCase() ?? groupFromIam(a.iamMember);
+      if (g) groups.add(g);
+    }
   }
-  const p = await runJson<{ bindings?: { role: string; members?: string[]; condition?: unknown }[] }>("gcloud", ["projects", "get-iam-policy", project, "--format=json"]).catch(() => null);
+  const p = await (deps.projectIam ?? ((proj) =>
+    runJson<{ bindings?: { role: string; members?: string[]; condition?: unknown }[] }>("gcloud", ["projects", "get-iam-policy", proj, "--format=json"]).catch(() => null)))(project);
   if (p?.bindings?.some((b) => PROJECT_READ.has(b.role) && !b.condition && b.members?.includes(member))) return "readable";
+  for (const b of p?.bindings ?? []) {
+    if (!PROJECT_READ.has(b.role) || b.condition) continue;
+    for (const m of b.members ?? []) {
+      const g = groupFromIam(m);
+      if (g) groups.add(g);
+    }
+  }
+  if (groups.size) {
+    const quotaProject = deps.quotaProject ?? project;
+    const check = deps.inGroup ?? groupMembership;
+    let sawUnknown = false;
+    for (const g of groups) {
+      const state = await check(quotaProject, g, email).catch(() => "unknown" as const);
+      if (state === "member") return "readable";
+      if (state === "unknown") sawUnknown = true;
+    }
+    if (sawUnknown) return "unknown";
+  }
   return d.status === 200 && p ? "not-readable" : "unknown";
 }
