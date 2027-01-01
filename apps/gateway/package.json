@@ -16,7 +16,7 @@
     "@kuriko/adapter-gcp": "*",
     "@kuriko/adapter-local": "*",
     "@kuriko/db": "*",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "postgres": "3.4.9",
     "zod": "^4.1.0"
   }

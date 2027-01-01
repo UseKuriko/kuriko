@@ -11,6 +11,6 @@
   },
   "dependencies": {
     "@kuriko/adapter-core": "*",
-    "google-auth-library": "11.3.4"
+    "google-auth-library": "11.4.1"
   }
 }

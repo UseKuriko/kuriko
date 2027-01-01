@@ -10,6 +10,6 @@
   },
   "dependencies": {
     "@kuriko/adapter-core": "*",
-    "tldts": "^7.4.19"
+    "tldts": "^7.6.10"
   }
 }
